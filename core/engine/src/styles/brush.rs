@@ -9,8 +9,9 @@ use crate::math::{Libm, py_hypot};
 use std::f64::consts::{PI, TAU};
 
 use super::RenderTarget;
-use super::fields::diagonal;
-use super::{ROUGH_TAU, Style, circle_offset, drift_stars, gaussian, last_index, loop_angle, unit};
+use super::{
+    ROUGH_TAU, Style, circle_offset, diagonal, drift_stars, gaussian, last_index, loop_angle, unit,
+};
 use crate::geometry::{Point, py_sum};
 use crate::noise::{contrast, fbm};
 use crate::palette::Palette;

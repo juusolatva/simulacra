@@ -3,12 +3,16 @@
 //! golden hashes pin their images (see the crate docs).
 
 pub mod brush;
+pub mod cells;
+pub mod contours;
+pub mod deep_sky;
 pub mod drift;
-pub mod fields;
 pub mod mosaic;
 pub mod quasar;
+pub mod radial;
 pub mod shapes;
 pub mod space;
+pub mod waves;
 pub mod woodblock;
 
 use crate::geometry::py_mod;
@@ -162,4 +166,56 @@ pub(crate) fn drift_stars(
 #[inline]
 pub(crate) fn last_index(side: usize) -> f64 {
     (side as i128 - 1) as f64
+}
+
+/// `sqrt(width * width + height * height)`: the integers are squared and
+/// added exactly and rounded to a float once (half to even) before the square
+/// root, so huge sides do not overflow or round twice.
+pub(crate) fn diagonal(width: usize, height: usize) -> f64 {
+    let (w, h) = (width as u128, height as u128);
+    // Each square fits in u128 (a usize has at most 64 bits); their sum can
+    // need 129 bits.
+    let (w2, h2) = (w * w, h * h);
+    let sum = match w2.checked_add(h2) {
+        Some(sum) => sum as f64,
+        None => {
+            // sum = 2 * half + low. Halve without losing anything that affects
+            // rounding: `half` has at least 127 significant bits, so OR-ing the
+            // dropped bit into its lowest bit keeps it as a sticky bit far below
+            // the 53 that survive, and doubling the float is exact.
+            let half = (w2 >> 1) + (h2 >> 1) + ((w2 & 1) & (h2 & 1));
+            let low = (w2 ^ h2) & 1;
+            (half | low) as f64 * 2.0
+        }
+    };
+    sum.sqrt()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::diagonal;
+
+    /// `sqrt(w * w + h * h)` on exact integers, including sums that need more
+    /// than 128 bits.
+    #[cfg(target_pointer_width = "64")]
+    #[test]
+    fn diagonal_rounds_exact_integers_once() {
+        let cases: [(usize, usize, f64); 8] = [
+            (usize::MAX, usize::MAX, 2.6087635650665566e+19),
+            (usize::MAX, 1, 1.8446744073709552e+19),
+            (usize::MAX, 1 << 63, 2.0624086856177975e+19),
+            ((1 << 63) + 1, (1 << 63) + 1, 1.3043817825332783e+19),
+            (1 << 33, (1 << 33) + 1, 12148002000.611305),
+            (640, 480, 800.0),
+            (0, 0, 0.0),
+            (1, 0, 1.0),
+        ];
+        for (width, height, expected) in cases {
+            assert_eq!(
+                diagonal(width, height).to_bits(),
+                expected.to_bits(),
+                "{width} x {height}"
+            );
+        }
+    }
 }
