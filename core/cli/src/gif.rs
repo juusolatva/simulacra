@@ -383,7 +383,9 @@ mod tests {
     fn decoded_entry(table: &[Vec<u8>], previous: Option<&Vec<u8>>, code: usize) -> Vec<u8> {
         table.get(code).cloned().unwrap_or_else(|| {
             let p = previous.unwrap();
-            [p.clone(), vec![p[0]]].concat()
+            let mut entry = p.clone();
+            entry.push(p[0]);
+            entry
         })
     }
 
@@ -413,8 +415,9 @@ mod tests {
                 257 => return out,
                 code => {
                     let entry = decoded_entry(&table, previous.as_ref(), code);
-                    if let Some(p) = previous.take() {
-                        table.push([p, vec![entry[0]]].concat());
+                    if let Some(mut p) = previous.take() {
+                        p.push(entry[0]);
+                        table.push(p);
                         width = grown(width, table.len());
                     }
                     out.extend_from_slice(&entry);
