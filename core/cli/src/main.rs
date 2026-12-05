@@ -290,7 +290,6 @@ fn name_wants_gif(name: &std::ffi::OsStr) -> bool {
 /// Checks the arguments in a fixed order, so the same mistake always gives
 /// the same message; returns width, height and the frame count.
 fn dimensions(args: &Args) -> Result<(usize, usize, usize), String> {
-    let positive = |v: i64| usize::try_from(v).ok().filter(|&v| v > 0);
     let (Some(width), Some(height)) = (positive(args.width), positive(args.height)) else {
         return Err("width and height must be positive".into());
     };
@@ -298,21 +297,9 @@ fn dimensions(args: &Args) -> Result<(usize, usize, usize), String> {
         return Err("frames must be positive".into());
     };
     if wants_gif(args) {
-        if width.max(height) > gif::GIF_MAX_SIDE {
-            return Err(format!(
-                "GIF width and height cannot exceed {} pixels",
-                gif::GIF_MAX_SIDE
-            ));
-        }
-    } else if u32::try_from(width).is_err() || u32::try_from(height).is_err() {
-        // PNG stores each side as a 32-bit integer; refuse before rendering.
-        return Err(format!("PNG width and height cannot exceed {}", u32::MAX));
-    } else if frames > png::APNG_MAX_FRAMES {
-        // A format limit, like the sides: --no-limits cannot lift it.
-        return Err(format!(
-            "an APNG cannot hold more than {} frames",
-            png::APNG_MAX_FRAMES
-        ));
+        check_gif_sides(width, height)?;
+    } else {
+        check_png_limits(width, height, frames)?;
     }
     if !args.no_limits {
         check_limits(width, height, frames)?;
@@ -320,26 +307,50 @@ fn dimensions(args: &Args) -> Result<(usize, usize, usize), String> {
     Ok((width, height, frames))
 }
 
-/// The seed and phase of frame `index`. Every style moves, so frames step
-/// through one loop from `--phase` (reduced with the floored modulo
-/// `py_mod`, so the steps survive huge phases), unless `--slideshow`
+fn positive(value: i64) -> Option<usize> {
+    usize::try_from(value).ok().filter(|&v| v > 0)
+}
+
+/// The GIF format's limit on the sides; `--no-limits` cannot lift it.
+fn check_gif_sides(width: usize, height: usize) -> Result<(), String> {
+    if width.max(height) > gif::GIF_MAX_SIDE {
+        return Err(format!(
+            "GIF width and height cannot exceed {} pixels",
+            gif::GIF_MAX_SIDE
+        ));
+    }
+    Ok(())
+}
+
+/// The PNG and APNG format limits; `--no-limits` cannot lift them.
+fn check_png_limits(width: usize, height: usize, frames: usize) -> Result<(), String> {
+    if u32::try_from(width).is_err() || u32::try_from(height).is_err() {
+        // PNG stores each side as a 32-bit integer; refuse before rendering.
+        return Err(format!("PNG width and height cannot exceed {}", u32::MAX));
+    }
+    if frames > png::APNG_MAX_FRAMES {
+        return Err(format!(
+            "an APNG cannot hold more than {} frames",
+            png::APNG_MAX_FRAMES
+        ));
+    }
+    Ok(())
+}
+
+/// The seed and phase of frame `index` of `frames`. Every style moves, so
+/// frames step through one loop from `--phase` (reduced with the floored
+/// modulo `py_mod`, so the steps survive huge phases), unless `--slideshow`
 /// gives each frame the next seed at the same phase.
-fn frame_plan(
-    seed: i64,
-    phase: f64,
-    frames: usize,
-    slideshow: bool,
-    index: usize,
-) -> Result<(i64, f64), String> {
-    if slideshow {
+fn frame_plan(args: &Args, seed: i64, frames: usize, index: usize) -> Result<(i64, f64), String> {
+    if args.slideshow {
         let seed = i64::try_from(index)
             .ok()
             .and_then(|i| seed.checked_add(i))
             .ok_or("--slideshow seeds would pass 9223372036854775807")?;
-        return Ok((seed, phase));
+        return Ok((seed, args.phase));
     }
     // Both are far below 2**53, so the conversions and the division are exact.
-    Ok((seed, py_mod(phase, 1.0) + index as f64 / frames as f64))
+    Ok((seed, py_mod(args.phase, 1.0) + index as f64 / frames as f64))
 }
 
 /// One frame's palette, size and scene parameters.
@@ -383,8 +394,7 @@ impl Encoder {
     fn new(args: &Args, frame: &Frame, frames: usize) -> Result<(Self, Vec<u8>), String> {
         if wants_gif(args) {
             let (gif, start) = gif::Gif::new(
-                frame.width,
-                frame.height,
+                (frame.width, frame.height),
                 frame.palette,
                 args.fps,
                 frames > 1,
@@ -502,7 +512,7 @@ fn write_frames(args: &Args, frame: &Frame, seed: i64, frames: usize) -> Result<
         let (frame_seed, phase) = if frames == 1 {
             (seed, args.phase)
         } else {
-            frame_plan(seed, args.phase, frames, args.slideshow, index)?
+            frame_plan(args, seed, frames, index)?
         };
         let rgb = frame.render(frame_seed, phase)?;
         encoder.encode(&rgb)
@@ -562,7 +572,7 @@ fn run(args: &Args) -> Result<String, Failure> {
     };
     // Seeds only grow from frame to frame, so if the last frame's plan fits,
     // every frame's does: refuse before rendering anything.
-    frame_plan(seed, args.phase, frames, args.slideshow, frames - 1).map_err(Failure::Usage)?;
+    frame_plan(args, seed, frames, frames - 1).map_err(Failure::Usage)?;
     render_and_write(args, (width, height, frames), seed).map_err(Failure::Runtime)
 }
 
@@ -723,8 +733,10 @@ mod tests {
     fn frame_phases_step_through_one_loop() {
         // (phase mod 1.0) + i / frames, with a floored modulo.
         let phases = |phase: f64, frames: usize| -> Vec<f64> {
+            // `{phase:?}` prints the shortest text that parses back to `phase`.
+            let args = parse(&[&format!("--phase={phase:?}")]);
             (0..frames)
-                .map(|i| frame_plan(5, phase, frames, false, i).unwrap())
+                .map(|i| frame_plan(&args, 5, frames, i).unwrap())
                 .inspect(|&(seed, _)| assert_eq!(seed, 5))
                 .map(|(_, phase)| phase)
                 .collect()
@@ -747,12 +759,10 @@ mod tests {
 
     #[test]
     fn slideshows_step_the_seed() {
-        assert_eq!(frame_plan(-1, 0.3, 3, true, 2), Ok((1, 0.3)));
-        assert_eq!(
-            frame_plan(i64::MAX - 1, 0.3, 3, true, 1),
-            Ok((i64::MAX, 0.3))
-        );
-        assert!(frame_plan(i64::MAX, 0.3, 3, true, 1).is_err());
+        let args = parse(&["--slideshow", "--phase", "0.3"]);
+        assert_eq!(frame_plan(&args, -1, 3, 2), Ok((1, 0.3)));
+        assert_eq!(frame_plan(&args, i64::MAX - 1, 3, 1), Ok((i64::MAX, 0.3)));
+        assert!(frame_plan(&args, i64::MAX, 3, 1).is_err());
     }
 
     #[test]

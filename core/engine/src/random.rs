@@ -41,44 +41,16 @@ impl PyRandom {
         let magnitude = seed.unsigned_abs();
         let low = (magnitude & 0xffff_ffff) as u32;
         let high = (magnitude >> 32) as u32;
-        if high == 0 {
-            Self::from_key(&[low])
-        } else {
-            Self::from_key(&[low, high])
-        }
-    }
-
-    /// `init_by_array` over `key`, the seed's 32-bit words, least significant first.
-    fn from_key(key: &[u32]) -> Self {
+        // `init_by_array` over the seed's 32-bit words, least significant first.
+        let key: &[u32] = if high == 0 { &[low] } else { &[low, high] };
         let mut rng = Self::from_u32(19_650_218);
-        let mt = &mut rng.state;
-        let (mut i, mut j) = (1_usize, 0_usize);
-        for _ in 0..N.max(key.len()) {
-            let prev = mt[i - 1] ^ (mt[i - 1] >> 30);
-            // `j` is below `key.len()`, so the u32 cast matches CPython's `(uint32_t)j`.
-            mt[i] = (mt[i] ^ prev.wrapping_mul(1_664_525))
-                .wrapping_add(key[j])
-                .wrapping_add(j as u32);
-            i += 1;
-            j += 1;
-            if i >= N {
-                mt[0] = mt[N - 1];
-                i = 1;
-            }
-            if j >= key.len() {
-                j = 0;
-            }
-        }
-        for _ in 0..N - 1 {
-            let prev = mt[i - 1] ^ (mt[i - 1] >> 30);
-            mt[i] = (mt[i] ^ prev.wrapping_mul(1_566_083_941)).wrapping_sub(i as u32);
-            i += 1;
-            if i >= N {
-                mt[0] = mt[N - 1];
-                i = 1;
-            }
-        }
-        mt[0] = 0x8000_0000; // MSB is 1, so the initial array is not all zero.
+        let mut init = InitByArray {
+            mt: &mut rng.state,
+            i: 1,
+        };
+        init.mix_key(key);
+        init.mix_state();
+        rng.state[0] = 0x8000_0000; // MSB is 1, so the initial array is not all zero.
         rng
     }
 
@@ -211,6 +183,49 @@ impl PyRandom {
     /// fit in 53 bits, as every builder's bounds do.
     pub fn uniform(&mut self, a: f64, b: f64) -> f64 {
         a + (b - a) * self.random()
+    }
+}
+
+/// `init_by_array`'s two loops over the state words, from word 1; past the
+/// last word they wrap to 1 and copy the last word into the first.
+struct InitByArray<'a> {
+    mt: &'a mut [u32; N],
+    i: usize,
+}
+
+impl InitByArray<'_> {
+    /// The first loop, mixing `key` into the state.
+    fn mix_key(&mut self, key: &[u32]) {
+        let (mt, mut i) = (&mut *self.mt, self.i);
+        // `j` cycles through the key's indices without a division per word.
+        for j in (0..key.len()).cycle().take(N.max(key.len())) {
+            // `j` is below `key.len()`, so the u32 cast matches CPython's `(uint32_t)j`.
+            let prev = mt[i - 1] ^ (mt[i - 1] >> 30);
+            mt[i] = (mt[i] ^ prev.wrapping_mul(1_664_525))
+                .wrapping_add(key[j])
+                .wrapping_add(j as u32);
+            i += 1;
+            if i >= N {
+                mt[0] = mt[N - 1];
+                i = 1;
+            }
+        }
+        self.i = i;
+    }
+
+    /// The second loop, continuing from where the first stopped.
+    fn mix_state(&mut self) {
+        let (mt, mut i) = (&mut *self.mt, self.i);
+        for _ in 0..N - 1 {
+            let prev = mt[i - 1] ^ (mt[i - 1] >> 30);
+            mt[i] = (mt[i] ^ prev.wrapping_mul(1_566_083_941)).wrapping_sub(i as u32);
+            i += 1;
+            if i >= N {
+                mt[0] = mt[N - 1];
+                i = 1;
+            }
+        }
+        self.i = i;
     }
 }
 
