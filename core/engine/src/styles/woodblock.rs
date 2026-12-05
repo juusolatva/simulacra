@@ -6,9 +6,9 @@ use rayon::prelude::*;
 
 use std::f64::consts::TAU;
 
+use super::RenderTarget;
 use super::{Style, loop_angle};
 use crate::geometry::py_mod;
-use crate::palette::Palette;
 use crate::random::PyRandom;
 use crate::scenes::{BuildScene, SceneParams};
 use crate::validate::{Canvas, Numbers, SceneError, check_numbers};
@@ -76,7 +76,8 @@ impl Style for Woodblock {
         Ok(canvas.per_pixel(self.layers.len() as f64))
     }
 
-    fn render(&self, width: usize, height: usize, _seed: u32, palette: &Palette) -> Vec<u8> {
+    fn render(&self, target: RenderTarget<'_>) -> Vec<u8> {
+        let (width, height, _, palette) = target.parts();
         let mut rgb = vec![0u8; width * height * 3];
         rgb.par_chunks_mut(width * 3)
             .enumerate()

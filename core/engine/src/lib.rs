@@ -30,7 +30,7 @@ pub use random::PyRandom;
 #[cfg(feature = "json")]
 pub use scenes::build_scene_json;
 pub use scenes::{BuildScene, SCENE_BUILDERS, SceneParams, build_scene};
-pub use styles::Style;
+pub use styles::{RenderTarget, Style};
 pub use validate::{SceneError, scene_work, validate_scene, work_limit};
 
 /// Why [`render`] refused a canvas or scene.
@@ -77,19 +77,14 @@ impl From<SceneError> for RenderError {
 /// can allocate, `isize::MAX` bytes) and the scene ([`validate_scene`]). A
 /// buffer below that can still exhaust memory; callers that take sizes from
 /// users should also apply a limit, as the CLI does.
-/// `seed` is the shaders' 32-bit seed; see [`seed32`].
+/// The target's `seed` is the shaders' 32-bit seed; see [`seed32`].
 ///
 /// # Errors
 ///
 /// [`RenderError`] if the canvas is empty or too large to address, or the
 /// scene is invalid for it.
-pub fn render(
-    scene: &dyn Style,
-    width: usize,
-    height: usize,
-    seed: u32,
-    palette: &Palette,
-) -> Result<Vec<u8>, RenderError> {
+pub fn render(scene: &dyn Style, target: RenderTarget<'_>) -> Result<Vec<u8>, RenderError> {
+    let (width, height, _, palette) = target.parts();
     if width == 0 || height == 0 {
         return Err(RenderError::EmptyCanvas { width, height });
     }
@@ -98,7 +93,7 @@ pub fn render(
         return Err(RenderError::TooLarge { width, height });
     }
     validate_scene(scene, width, height, palette)?;
-    Ok(scene.render(width, height, seed, palette))
+    Ok(scene.render(target))
 }
 
 /// The 32-bit seed the shaders take, `seed & 0xFFFFFFFF`: the noise hash sees a seed
@@ -237,11 +232,16 @@ mod tests {
 
     #[test]
     fn render_checks_the_canvas() {
-        use super::{RenderError, render, scenes::build_scene};
+        use super::{RenderError, RenderTarget, render, scenes::build_scene};
         let palette = super::Palette::new(vec![(0, 0, 0), (255, 255, 255)]).unwrap();
         let scene = build_scene("blobs", 4, 3, 1, &palette, 0.0).unwrap();
-        assert_eq!(render(scene.as_ref(), 4, 3, 1, &palette).unwrap().len(), 36);
-        let empty = render(scene.as_ref(), 0, 3, 1, &palette);
+        assert_eq!(
+            render(scene.as_ref(), RenderTarget::new(4, 3, 1, &palette))
+                .unwrap()
+                .len(),
+            36
+        );
+        let empty = render(scene.as_ref(), RenderTarget::new(0, 3, 1, &palette));
         assert_eq!(
             empty,
             Err(RenderError::EmptyCanvas {
@@ -249,7 +249,10 @@ mod tests {
                 height: 3
             })
         );
-        let huge = render(scene.as_ref(), usize::MAX, 2, 1, &palette);
+        let huge = render(
+            scene.as_ref(),
+            RenderTarget::new(usize::MAX, 2, 1, &palette),
+        );
         assert_eq!(
             huge,
             Err(RenderError::TooLarge {
@@ -259,7 +262,7 @@ mod tests {
         );
         // Fits in a usize but not in an allocation (above isize::MAX bytes).
         let width = isize::MAX as usize / 3 + 1;
-        let unallocatable = render(scene.as_ref(), width, 1, 1, &palette);
+        let unallocatable = render(scene.as_ref(), RenderTarget::new(width, 1, 1, &palette));
         assert_eq!(
             unallocatable,
             Err(RenderError::TooLarge { width, height: 1 })
@@ -280,7 +283,9 @@ mod tests {
     fn json_scenes_load_and_unknown_styles_fail() {
         let scene = super::scene_from_json("drift", r#"{"phase": 0.25, "extra": [1, 2]}"#);
         let palette = super::Palette::new(vec![(0, 0, 0), (255, 255, 255)]).unwrap();
-        let rgb = scene.expect("drift scene").render(4, 3, 7, &palette);
+        let rgb = scene
+            .expect("drift scene")
+            .render(super::RenderTarget::new(4, 3, 7, &palette));
         assert_eq!(rgb.len(), 4 * 3 * 3);
         let err = super::scene_from_json("nosuchstyle", "{}")
             .err()

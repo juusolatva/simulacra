@@ -20,7 +20,8 @@ use std::sync::mpsc;
 
 use clap::{ArgGroup, Parser};
 use simulacra_engine::{
-    PALETTES, Palette, SCENE_BUILDERS, build_scene, palette_stops, py_mod, render, seed32,
+    PALETTES, Palette, RenderTarget, SCENE_BUILDERS, build_scene, palette_stops, py_mod, render,
+    seed32,
 };
 
 /// The most pixels a frame may have unless
@@ -374,10 +375,7 @@ impl Frame<'_> {
         .ok_or_else(|| format!("no scene builder for {}", self.style))?;
         render(
             scene.as_ref(),
-            self.width,
-            self.height,
-            seed32(seed),
-            self.palette,
+            RenderTarget::new(self.width, self.height, seed32(seed), self.palette),
         )
         .map_err(|err| err.to_string())
     }

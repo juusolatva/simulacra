@@ -3,8 +3,8 @@
 //! images; the exact images are pinned by the golden hashes in `core/cli/tests/golden`.
 
 use simulacra_engine::{
-    PALETTES, Palette, SCENE_BUILDERS, STYLES, build_scene, palette_stops, render, scene_work,
-    seed32,
+    PALETTES, Palette, RenderTarget, SCENE_BUILDERS, STYLES, build_scene, palette_stops, render,
+    scene_work, seed32,
 };
 
 fn named(name: &str) -> Palette {
@@ -39,7 +39,7 @@ impl Shot {
     fn rgb(self, style: &str, palette: &Palette) -> Vec<u8> {
         let Shot { w, h, seed, phase } = self;
         let scene = build_scene(style, w, h, seed, palette, phase).expect(style);
-        render(&*scene, w, h, seed32(seed), palette)
+        render(&*scene, RenderTarget::new(w, h, seed32(seed), palette))
             .unwrap_or_else(|err| panic!("{style} at {w}x{h}: {err}"))
     }
 }

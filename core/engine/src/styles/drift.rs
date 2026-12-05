@@ -1,7 +1,7 @@
 //! `drift`: noise sampled through a current-warped coordinate grid.
 
+use super::RenderTarget;
 use crate::noise::{contrast, fbm_loop};
-use crate::palette::Palette;
 use crate::raster::shade;
 use crate::scenes::{BuildScene, SceneParams};
 use crate::validate::{Canvas, SceneError, check_loop_phase};
@@ -26,7 +26,8 @@ impl super::Style for Drift {
         Ok(canvas.per_pixel(0.0))
     }
 
-    fn render(&self, width: usize, height: usize, seed: u32, palette: &Palette) -> Vec<u8> {
+    fn render(&self, target: RenderTarget<'_>) -> Vec<u8> {
+        let (width, height, seed, palette) = target.parts();
         // Noise coordinates scale with the canvas so the composition is size-independent.
         let k = 32.0 / width.max(height) as f64;
         shade(width, height, palette, |x, y| {

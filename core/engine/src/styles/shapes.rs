@@ -10,8 +10,8 @@ use crate::scenes::{BuildScene, SceneParams};
 
 /// (polygon, ridge width, gain)
 type PrismLayer = (Vec<Point>, f64, f64);
+use super::RenderTarget;
 use crate::noise::polar_noise;
-use crate::palette::Palette;
 use crate::raster::shade;
 use crate::validate::{Canvas, SceneError, check_numbers, check_polygons};
 
@@ -33,7 +33,8 @@ impl Style for Circuit {
         Ok(canvas.per_pixel(per_pixel as f64))
     }
 
-    fn render(&self, width: usize, height: usize, _seed: u32, palette: &Palette) -> Vec<u8> {
+    fn render(&self, target: RenderTarget<'_>) -> Vec<u8> {
+        let (width, height, _, palette) = target.parts();
         let small = small_side(width, height);
         let core = (small * 0.008).max(0.7);
         let halo = (small * 0.04).max(2.0);
@@ -72,7 +73,8 @@ impl Style for Geo {
         Ok(canvas.per_pixel(per_pixel as f64))
     }
 
-    fn render(&self, width: usize, height: usize, _seed: u32, palette: &Palette) -> Vec<u8> {
+    fn render(&self, target: RenderTarget<'_>) -> Vec<u8> {
+        let (width, height, _, palette) = target.parts();
         let sigma = ((width.min(height) as f64 / 2.0).max(1.0) * 0.025).max(0.6);
         shade(width, height, palette, |x, y| {
             let (x, y) = (x as f64, y as f64);
@@ -105,7 +107,8 @@ impl Style for Shard {
         Ok(canvas.per_pixel(per_pixel as f64))
     }
 
-    fn render(&self, width: usize, height: usize, _seed: u32, palette: &Palette) -> Vec<u8> {
+    fn render(&self, target: RenderTarget<'_>) -> Vec<u8> {
+        let (width, height, _, palette) = target.parts();
         let norm = self.shards.len() as f64 * 2.2;
         shade(width, height, palette, |x, y| {
             let (x, y) = (x as f64, y as f64);
@@ -143,7 +146,8 @@ impl Style for Prism {
         Ok(canvas.per_pixel(per_pixel as f64))
     }
 
-    fn render(&self, width: usize, height: usize, _seed: u32, palette: &Palette) -> Vec<u8> {
+    fn render(&self, target: RenderTarget<'_>) -> Vec<u8> {
+        let (width, height, _, palette) = target.parts();
         shade(width, height, palette, |x, y| {
             let (x, y) = (x as f64, y as f64);
             let mut v = 0.0;
@@ -182,7 +186,8 @@ impl Style for Mandala {
         Ok(canvas.per_pixel(per_pixel as f64))
     }
 
-    fn render(&self, width: usize, height: usize, seed: u32, palette: &Palette) -> Vec<u8> {
+    fn render(&self, target: RenderTarget<'_>) -> Vec<u8> {
+        let (width, height, seed, palette) = target.parts();
         let (cx, cy) = self.center;
         let medallion = self.medallion;
         shade(width, height, palette, |x, y| {
