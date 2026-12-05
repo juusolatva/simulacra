@@ -126,6 +126,11 @@ pub struct Apng {
     written: AtomicU32,
 }
 
+/// At least one frame and at most [`APNG_MAX_FRAMES`], at a nonzero rate.
+fn valid_animation(frames: u32, fps: u16) -> bool {
+    (1..=APNG_MAX_FRAMES).contains(&(frames as usize)) && fps != 0
+}
+
 impl Apng {
     /// Starts an animation of `frames` frames; returns it with the bytes that
     /// begin the file (signature, `IHDR` and `acTL`).
@@ -135,7 +140,7 @@ impl Apng {
         frames: u32,
         fps: u16,
     ) -> Result<(Self, Vec<u8>), PngError> {
-        if frames == 0 || frames as usize > APNG_MAX_FRAMES || fps == 0 {
+        if !valid_animation(frames, fps) {
             return Err(PngError::FrameCount);
         }
         let (width, height) = sides(width, height)?;

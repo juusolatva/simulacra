@@ -261,12 +261,26 @@ pub struct Gif {
     scratch: Mutex<Vec<Scratch>>,
 }
 
+/// The bytes that begin the file: signature, screen descriptor, the global
+/// table and, if `looping`, the NETSCAPE2.0 block.
+fn header((width, height): (u16, u16), table: &[[u8; 3]], looping: bool) -> Vec<u8> {
+    let mut out = Vec::with_capacity(13 + 3 * TABLE_SIZE + 19);
+    out.extend_from_slice(b"GIF89a");
+    out.extend_from_slice(&width.to_le_bytes());
+    out.extend_from_slice(&height.to_le_bytes());
+    out.extend_from_slice(&[0xF7, 0, 0]); // global table of 256 entries, 8 bits
+    out.extend(table.iter().flatten());
+    if looping {
+        out.extend_from_slice(b"\x21\xFF\x0BNETSCAPE2.0\x03\x01\x00\x00\x00");
+    }
+    out
+}
+
 impl Gif {
     /// Starts a GIF; returns it with the bytes that begin the file. `looping`
     /// adds the NETSCAPE2.0 block (the caller asks for it with more than one frame).
     pub fn new(
-        width: usize,
-        height: usize,
+        (width, height): (usize, usize),
         palette: &Palette,
         fps: u16,
         looping: bool,
@@ -276,15 +290,7 @@ impl Gif {
             return Err(GifError::BadSize);
         };
         let table = table(palette);
-        let mut out = Vec::with_capacity(13 + 3 * TABLE_SIZE + 19);
-        out.extend_from_slice(b"GIF89a");
-        out.extend_from_slice(&w.to_le_bytes());
-        out.extend_from_slice(&h.to_le_bytes());
-        out.extend_from_slice(&[0xF7, 0, 0]); // global table of 256 entries, 8 bits
-        out.extend(table.iter().flatten());
-        if looping {
-            out.extend_from_slice(b"\x21\xFF\x0BNETSCAPE2.0\x03\x01\x00\x00\x00");
-        }
+        let out = header((w, h), &table, looping);
         let gif = Self {
             width: w,
             height: h,
@@ -504,7 +510,7 @@ mod tests {
 
     #[test]
     fn files_have_the_gif89a_block_layout() {
-        let (gif, start) = Gif::new(2, 1, &deep(), 12, true).unwrap();
+        let (gif, start) = Gif::new((2, 1), &deep(), 12, true).unwrap();
         assert_eq!(&start[..13], b"GIF89a\x02\x00\x01\x00\xF7\x00\x00");
         assert_eq!(start.len(), 13 + 768 + 19);
         assert!(start.ends_with(b"NETSCAPE2.0\x03\x01\x00\x00\x00"));
@@ -519,13 +525,13 @@ mod tests {
         assert_eq!(lzw_decode(&frame[20..20 + size]), [240, 255]);
         assert_eq!(gif.frame(&[0; 3]), Err(GifError::WrongLength));
         assert_eq!(gif.finish(), [0x3B]);
-        let (_, still) = Gif::new(2, 1, &deep(), 12, false).unwrap();
+        let (_, still) = Gif::new((2, 1), &deep(), 12, false).unwrap();
         assert_eq!(still.len(), 13 + 768);
         assert!(matches!(
-            Gif::new(65_536, 1, &deep(), 12, false),
+            Gif::new((65_536, 1), &deep(), 12, false),
             Err(GifError::BadSize)
         ));
-        assert!(Gif::new(65_535, 1, &deep(), 12, false).is_ok());
+        assert!(Gif::new((65_535, 1), &deep(), 12, false).is_ok());
     }
 
     #[test]
@@ -540,10 +546,10 @@ mod tests {
             })
             .collect();
         let alone: Vec<Vec<u8>> = {
-            let (gif, _) = Gif::new(64, 48, &deep(), 12, true).unwrap();
+            let (gif, _) = Gif::new((64, 48), &deep(), 12, true).unwrap();
             frames.iter().map(|rgb| gif.frame(rgb).unwrap()).collect()
         };
-        let (gif, _) = Gif::new(64, 48, &deep(), 12, true).unwrap();
+        let (gif, _) = Gif::new((64, 48), &deep(), 12, true).unwrap();
         let together: Vec<Vec<u8>> = std::thread::scope(|scope| {
             let handles: Vec<_> = frames
                 .chunks(2)
