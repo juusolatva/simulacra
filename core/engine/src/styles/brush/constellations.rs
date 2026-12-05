@@ -60,9 +60,8 @@ impl Constellations {
                 let ix = (sx + (ex - sx) * t) as i64;
                 let iy = (sy + (ey - sy) * t) as i64;
                 if lines.contains(ix, iy) {
-                    let frac = k as f64 / steps as f64;
-                    let falloff = (-(frac * frac) / 2.0).m_exp();
-                    lines.add(ix, iy, falloff * 0.9);
+                    let falloff = (-(t * t) / 2.0).m_exp();
+                    *lines.cell(ix as usize, iy as usize) += falloff * 0.9;
                 }
             }
         }
