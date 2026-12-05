@@ -20,9 +20,14 @@ use crate::validate::{Canvas, SceneError};
 /// [`seed32`](crate::seed32)) and the palette.
 #[derive(Clone, Copy)]
 pub struct RenderTarget<'a> {
+    /// Image width in pixels.
     pub width: usize,
+    /// Image height in pixels.
     pub height: usize,
+    /// The shaders' 32-bit seed, [`seed32`](crate::seed32) of the full seed
+    /// (the builders take the full `i64` in [`SceneParams`](crate::SceneParams)).
     pub seed: u32,
+    /// The palette the shaders map values through.
     pub palette: &'a Palette,
 }
 
