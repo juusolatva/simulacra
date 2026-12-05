@@ -43,10 +43,15 @@ impl Glow {
         }
     }
 
+    /// Whether pixel `(x, y)` is on the canvas.
+    fn contains(&self, x: i64, y: i64) -> bool {
+        (0..self.width as i64).contains(&x) && (0..self.height as i64).contains(&y)
+    }
+
     /// Adds `amount` at `(x, y)` if that pixel is on the canvas, and returns
     /// whether it was.
     fn add(&mut self, x: i64, y: i64, amount: f64) -> bool {
-        let on_canvas = (0..self.width as i64).contains(&x) && (0..self.height as i64).contains(&y);
+        let on_canvas = self.contains(x, y);
         if on_canvas {
             self.cells[y as usize * self.width + x as usize] += amount;
         }

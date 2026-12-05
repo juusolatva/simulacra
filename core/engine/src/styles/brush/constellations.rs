@@ -59,9 +59,11 @@ impl Constellations {
                 let t = k as f64 / steps as f64;
                 let ix = (sx + (ex - sx) * t) as i64;
                 let iy = (sy + (ey - sy) * t) as i64;
-                let frac = k as f64 / steps as f64;
-                let falloff = (-(frac * frac) / 2.0).m_exp();
-                lines.add(ix, iy, falloff * 0.9);
+                if lines.contains(ix, iy) {
+                    let frac = k as f64 / steps as f64;
+                    let falloff = (-(frac * frac) / 2.0).m_exp();
+                    lines.add(ix, iy, falloff * 0.9);
+                }
             }
         }
         lines
