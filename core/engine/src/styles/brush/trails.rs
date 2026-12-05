@@ -3,7 +3,7 @@
 use crate::math::{Libm, py_hypot};
 use std::f64::consts::{PI, TAU};
 
-use super::glow_pixels;
+use super::{Glow, glow_pixels};
 use crate::geometry::Point;
 use crate::noise::fbm;
 use crate::random::PyRandom;
@@ -34,34 +34,41 @@ impl Style for Flowfield {
 
     fn render(&self, target: RenderTarget<'_>) -> Vec<u8> {
         let (width, height, seed, palette) = target.parts();
-        let mut glow = vec![0.0; width * height];
+        let mut glow = Glow::new(width, height);
         let scale = (width.min(height) as f64).max(1.0);
         let step = (scale / 200.0).max(0.35);
         let samples = flow_samples(width, height);
-        let inside =
-            |px: i64, py: i64| (0..width as i64).contains(&px) && (0..height as i64).contains(&py);
+        // `start <= v && v < end`, so a NaN position is off the canvas too.
+        let on_canvas =
+            |x: f64, y: f64| (0.0..width as f64).contains(&x) && (0.0..height as f64).contains(&y);
         for &(mut x, mut y) in &self.starts {
             for _ in 0..120 {
                 let angle = fbm(x / scale * 40.0, y / scale * 40.0, seed, 3) * TAU * 2.0;
                 let (ox, oy) = (x, y);
                 x += angle.m_cos() * step;
                 y += angle.m_sin() * step;
-                let mut previous = None;
-                for i in 0..=samples {
-                    let fraction = i as f64 / samples as f64;
-                    let px = (ox + (x - ox) * fraction).floor() as i64;
-                    let py = (oy + (y - oy) * fraction).floor() as i64;
-                    if inside(px, py) && previous != Some((px, py)) {
-                        glow[py as usize * width + px as usize] += 0.15;
-                        previous = Some((px, py));
-                    }
-                }
-                if !(0.0 <= x && x < width as f64 && 0.0 <= y && y < height as f64) {
+                stamp_segment(&mut glow, (ox, oy), (x, y), samples);
+                if !on_canvas(x, y) {
                     break;
                 }
             }
         }
-        glow_pixels(width, height, palette, &glow)
+        glow.into_pixels(palette)
+    }
+}
+
+/// Stamps 0.15 at `samples + 1` evenly spaced points from `(ox, oy)` to
+/// `(x, y)`, skipping points off the canvas and repeats of the pixel stamped
+/// last.
+fn stamp_segment(glow: &mut Glow, (ox, oy): Point, (x, y): Point, samples: i64) {
+    let mut previous = None;
+    for i in 0..=samples {
+        let fraction = i as f64 / samples as f64;
+        let px = (ox + (x - ox) * fraction).floor() as i64;
+        let py = (oy + (y - oy) * fraction).floor() as i64;
+        if previous != Some((px, py)) && glow.add(px, py, 0.15) {
+            previous = Some((px, py));
+        }
     }
 }
 
@@ -107,34 +114,39 @@ impl Style for Comet {
 
     fn render(&self, target: RenderTarget<'_>) -> Vec<u8> {
         let (width, height, _, palette) = target.parts();
-        let mut glow = vec![0.0; width * height];
-        let (w, h) = (width as i64, height as i64);
+        let mut glow = Glow::new(width, height);
         for &(x0, y0, angle, speed, radius) in &self.comets {
             let steps = ((speed * 2.0).ceil() as i64).max(1);
-            let reach = (radius * 2.0).ceil() as i64;
-            let limit = (radius * 2.0) * (radius * 2.0);
             for s in 0..steps {
                 let t = (s as f64 + 0.5) / steps as f64;
                 let px = x0 + angle.m_cos() * speed * t;
                 let py = y0 + angle.m_sin() * speed * t;
-                let (ix, iy) = (px.floor() as i64, py.floor() as i64);
                 let fall = (1.0 - t * 1.6).max(0.0);
                 let g = fall.m_powf(3.0) * (0.4 + 0.6 * (1.0 - t));
-                for ddx in -reach..=reach {
-                    for ddy in -reach..=reach {
-                        let dx = (ix + ddx) as f64 - px;
-                        let dy = (iy + ddy) as f64 - py;
-                        let d2 = dx * dx + dy * dy;
-                        if d2 <= limit {
-                            let (xx, yy) = ((ix + ddx).rem_euclid(w), (iy + ddy).rem_euclid(h));
-                            glow[yy as usize * width + xx as usize] +=
-                                g * (-2.0 * d2 / (radius * radius)).m_exp();
-                        }
-                    }
-                }
+                stamp_comet(&mut glow, (px, py, g), radius);
             }
         }
-        glow_pixels(width, height, palette, &glow)
+        glow.into_pixels(palette)
+    }
+}
+
+/// Stamps a Gaussian of `radius` around `(px, py)`, scaled by `g`, over a
+/// square that wraps around the canvas edges.
+fn stamp_comet(glow: &mut Glow, (px, py, g): (f64, f64, f64), radius: f64) {
+    let (w, h) = (glow.width as i64, glow.height as i64);
+    let reach = (radius * 2.0).ceil() as i64;
+    let limit = (radius * 2.0) * (radius * 2.0);
+    let (ix, iy) = (px.floor() as i64, py.floor() as i64);
+    for ddx in -reach..=reach {
+        for ddy in -reach..=reach {
+            let dx = (ix + ddx) as f64 - px;
+            let dy = (iy + ddy) as f64 - py;
+            let d2 = dx * dx + dy * dy;
+            if d2 <= limit {
+                let (xx, yy) = ((ix + ddx).rem_euclid(w), (iy + ddy).rem_euclid(h));
+                *glow.cell(xx as usize, yy as usize) += g * (-2.0 * d2 / (radius * radius)).m_exp();
+            }
+        }
     }
 }
 
@@ -193,8 +205,7 @@ impl Style for Ink {
 
     fn render(&self, target: RenderTarget<'_>) -> Vec<u8> {
         let (width, height, _, palette) = target.parts();
-        let mut glow = vec![0.0; width * height];
-        let (w, h) = (width as i64, height as i64);
+        let mut glow = Glow::new(width, height);
         for &(x0, y0, x1, y1, cx, cy, brush, alpha, steps) in &self.strokes {
             // A whole number of at most 2**40 (validated), so the cast is exact.
             for i in 0..=steps as i64 {
@@ -203,21 +214,28 @@ impl Style for Ink {
                 let px = u * u * x0 + 2.0 * u * t * cx + t * t * x1;
                 let py = u * u * y0 + 2.0 * u * t * cy + t * t * y1;
                 let radius = (brush * (1.0 - t).m_powf(0.7)).max(0.5);
-                let reach = (radius * 2.0).ceil() as i64;
-                let limit = (radius * 2.0) * (radius * 2.0);
-                for yy in ((py as i64) - reach).max(0)..((py as i64) + reach + 1).min(h) {
-                    for xx in ((px as i64) - reach).max(0)..((px as i64) + reach + 1).min(w) {
-                        let (ex, ey) = (xx as f64 - px, yy as f64 - py);
-                        let d2 = ex * ex + ey * ey;
-                        if d2 <= limit {
-                            glow[yy as usize * width + xx as usize] +=
-                                alpha * (-2.0 * d2 / (radius * radius)).m_exp() * 0.3;
-                        }
-                    }
-                }
+                stamp_ink(&mut glow, (px, py, radius), alpha);
             }
         }
-        glow_pixels(width, height, palette, &glow)
+        glow.into_pixels(palette)
+    }
+}
+
+/// Stamps a Gaussian of `radius` around `(px, py)`, scaled by `alpha * 0.3`,
+/// over a square clipped to the canvas.
+fn stamp_ink(glow: &mut Glow, (px, py, radius): (f64, f64, f64), alpha: f64) {
+    let (w, h) = (glow.width as i64, glow.height as i64);
+    let reach = (radius * 2.0).ceil() as i64;
+    let limit = (radius * 2.0) * (radius * 2.0);
+    for yy in ((py as i64) - reach).max(0)..((py as i64) + reach + 1).min(h) {
+        for xx in ((px as i64) - reach).max(0)..((px as i64) + reach + 1).min(w) {
+            let (ex, ey) = (xx as f64 - px, yy as f64 - py);
+            let d2 = ex * ex + ey * ey;
+            if d2 <= limit {
+                *glow.cell(xx as usize, yy as usize) +=
+                    alpha * (-2.0 * d2 / (radius * radius)).m_exp() * 0.3;
+            }
+        }
     }
 }
 
