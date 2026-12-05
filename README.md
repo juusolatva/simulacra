@@ -253,4 +253,7 @@ The program refuses, before rendering, a frame over 100 million pixels or with a
 | [`.github/workflows/`](.github/workflows) | CI: tests and Clippy, the golden check, release builds for Linux and Windows, SonarQube Cloud with coverage, OSV-Scanner. |
 | [`TESTING.md`](TESTING.md) | Automated tests and the manual checks. |
 | [`AGENTS.md`](AGENTS.md) | Architecture, conventions, CI, releasing and known issues, for contributors and coding agents. |
-| [`LICENSE`](LICENSE) | MIT license. |
+
+## License
+
+[MIT](LICENSE)
