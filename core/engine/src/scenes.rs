@@ -144,6 +144,7 @@ fn to_json(scene: &impl serde::Serialize) -> String {
 #[cfg(test)]
 mod tests {
     use super::{SCENE_BUILDERS, build_scene};
+    use crate::RenderTarget;
     use crate::{Palette, STYLES};
 
     #[test]
@@ -175,8 +176,11 @@ mod tests {
             for (width, height) in [(1, 1), (8, 6), (1, 40), (300, 2)] {
                 for phase in [0.0, 0.37, -2.25, 1e12] {
                     let scene = build_scene(style, width, height, -5, &palette, phase).unwrap();
-                    crate::render(scene.as_ref(), width, height, 7, &palette)
-                        .unwrap_or_else(|err| panic!("{style} {width}x{height} {phase}: {err}"));
+                    crate::render(
+                        scene.as_ref(),
+                        &RenderTarget::new(width, height, 7, &palette),
+                    )
+                    .unwrap_or_else(|err| panic!("{style} {width}x{height} {phase}: {err}"));
                 }
             }
         }
@@ -193,8 +197,8 @@ mod tests {
             let scene = crate::scene_from_json(style, &json).unwrap();
             let direct = build_scene(style, 30, 20, 11, &palette, 0.4).unwrap();
             assert_eq!(
-                scene.render(30, 20, 11, &palette),
-                direct.render(30, 20, 11, &palette),
+                scene.render(&RenderTarget::new(30, 20, 11, &palette)),
+                direct.render(&RenderTarget::new(30, 20, 11, &palette)),
                 "{style}"
             );
         }

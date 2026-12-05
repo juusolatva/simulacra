@@ -8,6 +8,7 @@
 use crate::math::{Libm, py_hypot};
 use std::f64::consts::{PI, TAU};
 
+use super::RenderTarget;
 use super::fields::diagonal;
 use super::{ROUGH_TAU, Style, circle_offset, drift_stars, gaussian, last_index, loop_angle, unit};
 use crate::geometry::{Point, py_sum};
@@ -84,7 +85,13 @@ impl Style for Flowfield {
         Ok(canvas.pixels() + SEQUENTIAL_WEIGHT * stamps)
     }
 
-    fn render(&self, width: usize, height: usize, seed: u32, palette: &Palette) -> Vec<u8> {
+    fn render(&self, target: &RenderTarget<'_>) -> Vec<u8> {
+        let RenderTarget {
+            width,
+            height,
+            seed,
+            palette,
+        } = *target;
         let mut glow = vec![0.0; width * height];
         let scale = (width.min(height) as f64).max(1.0);
         let step = (scale / 200.0).max(0.35);
@@ -156,7 +163,13 @@ impl Style for Comet {
         Ok(work)
     }
 
-    fn render(&self, width: usize, height: usize, _seed: u32, palette: &Palette) -> Vec<u8> {
+    fn render(&self, target: &RenderTarget<'_>) -> Vec<u8> {
+        let RenderTarget {
+            width,
+            height,
+            palette,
+            ..
+        } = *target;
         let mut glow = vec![0.0; width * height];
         let (w, h) = (width as i64, height as i64);
         for &(x0, y0, angle, speed, radius) in &self.comets {
@@ -241,7 +254,13 @@ impl Style for Ink {
         Ok(work)
     }
 
-    fn render(&self, width: usize, height: usize, _seed: u32, palette: &Palette) -> Vec<u8> {
+    fn render(&self, target: &RenderTarget<'_>) -> Vec<u8> {
+        let RenderTarget {
+            width,
+            height,
+            palette,
+            ..
+        } = *target;
         let mut glow = vec![0.0; width * height];
         let (w, h) = (width as i64, height as i64);
         for &(x0, y0, x1, y1, cx, cy, brush, alpha, steps) in &self.strokes {
@@ -315,7 +334,13 @@ impl Style for Ember {
         Ok(work)
     }
 
-    fn render(&self, width: usize, height: usize, _seed: u32, palette: &Palette) -> Vec<u8> {
+    fn render(&self, target: &RenderTarget<'_>) -> Vec<u8> {
+        let RenderTarget {
+            width,
+            height,
+            palette,
+            ..
+        } = *target;
         let mut glow_sum = vec![0.0; width * height];
         for &(cx, y0, rise, size, phase, base_flicker) in &self.embers {
             let flicker = base_flicker * (0.55 + 0.45 * (phase + 2.0 * phase.m_sin()).m_sin());
@@ -397,7 +422,13 @@ impl Style for Torus {
         Ok(work)
     }
 
-    fn render(&self, width: usize, height: usize, seed: u32, palette: &Palette) -> Vec<u8> {
+    fn render(&self, target: &RenderTarget<'_>) -> Vec<u8> {
+        let RenderTarget {
+            width,
+            height,
+            seed,
+            palette,
+        } = *target;
         let mut glow = vec![0.0_f64; width * height];
         for pair in self.points.windows(2) {
             let (p0, p1) = (pair[0], pair[1]);
@@ -578,7 +609,13 @@ impl Style for Lissajous {
         Ok(work)
     }
 
-    fn render(&self, width: usize, height: usize, _seed: u32, palette: &Palette) -> Vec<u8> {
+    fn render(&self, target: &RenderTarget<'_>) -> Vec<u8> {
+        let RenderTarget {
+            width,
+            height,
+            palette,
+            ..
+        } = *target;
         let grids: Vec<Vec<f64>> = self
             .curves
             .iter()
@@ -681,7 +718,13 @@ impl Style for Constellations {
         Ok(work)
     }
 
-    fn render(&self, width: usize, height: usize, _seed: u32, palette: &Palette) -> Vec<u8> {
+    fn render(&self, target: &RenderTarget<'_>) -> Vec<u8> {
+        let RenderTarget {
+            width,
+            height,
+            palette,
+            ..
+        } = *target;
         let mut lines = vec![0.0_f64; width * height];
         for &(i, j, dist) in &self.pairs {
             let ((sx, sy, _, _), (ex, ey, _, _)) = (self.stars[i], self.stars[j]);
@@ -732,7 +775,13 @@ impl Style for Attractor {
         Ok(canvas.pixels() + ATTRACTOR_STEP_WORK * (self.points as f64 + 100.0))
     }
 
-    fn render(&self, width: usize, height: usize, _seed: u32, palette: &Palette) -> Vec<u8> {
+    fn render(&self, target: &RenderTarget<'_>) -> Vec<u8> {
+        let RenderTarget {
+            width,
+            height,
+            palette,
+            ..
+        } = *target;
         let (a, b, c, d) = self.params;
         let (cx, cy) = ((width as f64 - 1.0) / 2.0, (height as f64 - 1.0) / 2.0);
         let mut counts = vec![0u32; width * height];

@@ -5,10 +5,10 @@
 use crate::math::Libm;
 use std::f64::consts::{PI, TAU};
 
+use super::RenderTarget;
 use super::{Style, center, loop_angle, small_side, unit};
 use crate::geometry::py_mod;
 use crate::noise::{contrast, fbm, fbm_loop, polar_noise};
-use crate::palette::Palette;
 use crate::random::PyRandom;
 use crate::raster::shade;
 use crate::scenes::{BuildScene, SceneParams};
@@ -106,7 +106,13 @@ impl Style for Lunar {
         Ok(canvas.per_pixel(self.craters.len() as f64 * samples))
     }
 
-    fn render(&self, width: usize, height: usize, seed: u32, palette: &Palette) -> Vec<u8> {
+    fn render(&self, target: &RenderTarget<'_>) -> Vec<u8> {
+        let RenderTarget {
+            width,
+            height,
+            seed,
+            palette,
+        } = *target;
         let light = self.light;
         shade(width, height, palette, |x, y| {
             let (u, v) = view(x, y, width, height);
@@ -176,7 +182,13 @@ impl Style for Asteroids {
         Ok(canvas.per_pixel((self.rocks.len() + self.stars.len()) as f64))
     }
 
-    fn render(&self, width: usize, height: usize, seed: u32, palette: &Palette) -> Vec<u8> {
+    fn render(&self, target: &RenderTarget<'_>) -> Vec<u8> {
+        let RenderTarget {
+            width,
+            height,
+            seed,
+            palette,
+        } = *target;
         shade(width, height, palette, |x, y| {
             let (u, v) = view(x, y, width, height);
             for rock in &self.rocks {
@@ -245,7 +257,13 @@ impl Style for Blackhole {
         Ok(canvas.per_pixel(self.stars.len() as f64))
     }
 
-    fn render(&self, width: usize, height: usize, seed: u32, palette: &Palette) -> Vec<u8> {
+    fn render(&self, target: &RenderTarget<'_>) -> Vec<u8> {
+        let RenderTarget {
+            width,
+            height,
+            seed,
+            palette,
+        } = *target;
         let (cos_r, sin_r) = self.roll;
         shade(width, height, palette, |x, y| {
             let (u, v) = view(x, y, width, height);
@@ -292,7 +310,13 @@ impl Style for Supernova {
         Ok(canvas.per_pixel(self.stars.len() as f64))
     }
 
-    fn render(&self, width: usize, height: usize, seed: u32, palette: &Palette) -> Vec<u8> {
+    fn render(&self, target: &RenderTarget<'_>) -> Vec<u8> {
+        let RenderTarget {
+            width,
+            height,
+            seed,
+            palette,
+        } = *target;
         let radius = self.radius;
         shade(width, height, palette, |x, y| {
             let (u, v) = view(x, y, width, height);

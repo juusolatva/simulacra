@@ -3,9 +3,9 @@
 use crate::math::{Libm, py_hypot};
 use std::f64::consts::PI;
 
+use super::RenderTarget;
 use super::{Style, center, loop_angle};
 use crate::noise::{fbm, polar_noise};
-use crate::palette::Palette;
 use crate::random::PyRandom;
 use crate::raster::shade;
 use crate::scenes::{BuildScene, SceneParams};
@@ -110,7 +110,13 @@ impl Style for Quasar {
         Ok(canvas.per_pixel(self.orbits.len() as f64))
     }
 
-    fn render(&self, width: usize, height: usize, seed: u32, palette: &Palette) -> Vec<u8> {
+    fn render(&self, target: &RenderTarget<'_>) -> Vec<u8> {
+        let RenderTarget {
+            width,
+            height,
+            seed,
+            palette,
+        } = *target;
         shade(width, height, palette, |x, y| self.value(x, y, seed))
     }
 }

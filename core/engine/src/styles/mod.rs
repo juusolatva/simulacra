@@ -16,13 +16,35 @@ use crate::math::Libm;
 use crate::palette::Palette;
 use crate::validate::{Canvas, SceneError};
 
+/// The image a scene is shaded into: its size, the shaders' 32-bit seed (see
+/// [`seed32`](crate::seed32)) and the palette.
+#[derive(Clone, Copy)]
+pub struct RenderTarget<'a> {
+    pub width: usize,
+    pub height: usize,
+    pub seed: u32,
+    pub palette: &'a Palette,
+}
+
+impl<'a> RenderTarget<'a> {
+    #[must_use]
+    pub fn new(width: usize, height: usize, seed: u32, palette: &'a Palette) -> Self {
+        Self {
+            width,
+            height,
+            seed,
+            palette,
+        }
+    }
+}
+
 /// A style's scene, ready to shade.
 pub trait Style: Send + Sync {
     /// Shades the scene without checking it: an inconsistent scene can panic
     /// or run for a very long time. [`render`](crate::render) validates the
     /// scene first; call this directly only on a scene that passed
     /// [`validate`](Self::validate) for the same canvas and palette.
-    fn render(&self, width: usize, height: usize, seed: u32, palette: &Palette) -> Vec<u8>;
+    fn render(&self, target: &RenderTarget<'_>) -> Vec<u8>;
 
     /// Checks the scene against the canvas and palette (see
     /// [`validate`](crate::validate)) and estimates the work rendering it

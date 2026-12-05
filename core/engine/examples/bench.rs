@@ -11,7 +11,9 @@
 use std::process::ExitCode;
 use std::time::{Duration, Instant};
 
-use simulacra_engine::{Palette, SCENE_BUILDERS, build_scene, palette_stops, render, seed32};
+use simulacra_engine::{
+    Palette, RenderTarget, SCENE_BUILDERS, build_scene, palette_stops, render, seed32,
+};
 
 /// The binary's `MAX_SIDE` and `MAX_FRAME_PIXELS`.
 const MAX_SIDE: usize = 100_000;
@@ -135,7 +137,10 @@ fn main() -> ExitCode {
             let scene = build_scene(style, w, h, options.seed, &palette, options.phase)
                 .expect("listed style");
             let built = Instant::now();
-            let rgb = render(scene.as_ref(), w, h, seed32(options.seed), &palette);
+            let rgb = render(
+                scene.as_ref(),
+                &RenderTarget::new(w, h, seed32(options.seed), &palette),
+            );
             let shaded = Instant::now();
             if let Err(err) = rgb {
                 eprintln!("bench: {style}: {err}");

@@ -4,10 +4,10 @@
 
 use rayon::prelude::*;
 
+use super::RenderTarget;
 use super::Style;
 use crate::geometry::py_mod;
 use crate::noise::{contrast, fbm, fbm_loop, hash};
-use crate::palette::Palette;
 use crate::random::PyRandom;
 use crate::scenes::{BuildScene, SceneParams};
 use crate::seed32;
@@ -59,7 +59,13 @@ impl Style for Mosaic {
         Ok(canvas.pixels() + tiles as f64)
     }
 
-    fn render(&self, width: usize, height: usize, _seed: u32, palette: &Palette) -> Vec<u8> {
+    fn render(&self, target: &RenderTarget<'_>) -> Vec<u8> {
+        let RenderTarget {
+            width,
+            height,
+            palette,
+            ..
+        } = *target;
         let colors: Vec<[u8; 3]> = self.values.iter().map(|&t| palette.color(t)).collect();
         let grout = palette.color(0.0);
         let xs = axis(width, self.tile, self.cols, self.grout);

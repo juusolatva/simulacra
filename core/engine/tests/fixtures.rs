@@ -35,7 +35,7 @@ use std::path::{Path, PathBuf};
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
 use simulacra_engine::{
-    PALETTES, Palette, SCENE_BUILDERS, STYLES, build_scene, build_scene_json, render,
+    PALETTES, Palette, RenderTarget, SCENE_BUILDERS, STYLES, build_scene, build_scene_json, render,
     scene_from_json, seed32,
 };
 
@@ -100,10 +100,7 @@ fn fixtures_render_their_recorded_hash() {
         // The checked render: every committed scene must pass validation.
         let rgb = render(
             scene.as_ref(),
-            fixture.width,
-            fixture.height,
-            fixture.core_seed,
-            &palette,
+            &RenderTarget::new(fixture.width, fixture.height, fixture.core_seed, &palette),
         )
         .unwrap_or_else(|err| panic!("{style}: {err}"));
         assert_eq!(rgb.len(), fixture.width * fixture.height * 3, "{style}");
@@ -136,7 +133,12 @@ fn ported_scene_builders_render_the_fixture_hash() {
             fixture.phase,
         )
         .expect("ported builder");
-        let rgb = scene.render(fixture.width, fixture.height, fixture.core_seed, &palette);
+        let rgb = scene.render(&RenderTarget::new(
+            fixture.width,
+            fixture.height,
+            fixture.core_seed,
+            &palette,
+        ));
         let digest = hex(&Sha256::digest(&rgb));
         assert_eq!(
             digest, fixture.sha256,
@@ -233,10 +235,7 @@ fn renders_its_hash(dir: &Path, style: &str) -> (String, bool) {
     let palette = Palette::new(fixture.stops).unwrap();
     let rgb = render(
         scene.as_ref(),
-        fixture.width,
-        fixture.height,
-        fixture.core_seed,
-        &palette,
+        &RenderTarget::new(fixture.width, fixture.height, fixture.core_seed, &palette),
     )
     .unwrap();
     let ok = hex(&Sha256::digest(&rgb)) == fixture.sha256;
@@ -365,10 +364,7 @@ fn stored_render(fixture: &Fixture) -> Option<String> {
     let palette = Palette::new(fixture.stops.clone()).ok()?;
     let rgb = render(
         scene.as_ref(),
-        fixture.width,
-        fixture.height,
-        fixture.core_seed,
-        &palette,
+        &RenderTarget::new(fixture.width, fixture.height, fixture.core_seed, &palette),
     )
     .ok()?;
     Some(hex(&Sha256::digest(&rgb)))
@@ -423,8 +419,11 @@ fn bless_into(dir: &Path) -> Vec<String> {
         let built =
             build_scene(style, WIDTH, HEIGHT, SEED, &palette, PHASE).expect("ported builder");
         let core_seed = seed32(SEED);
-        let rgb = render(built.as_ref(), WIDTH, HEIGHT, core_seed, &palette)
-            .unwrap_or_else(|err| panic!("{style}: {err}"));
+        let rgb = render(
+            built.as_ref(),
+            &RenderTarget::new(WIDTH, HEIGHT, core_seed, &palette),
+        )
+        .unwrap_or_else(|err| panic!("{style}: {err}"));
         let hash = hex(&Sha256::digest(&rgb));
         let path = dir.join(format!("{style}.json"));
         let text = fs::read_to_string(&path).ok();
