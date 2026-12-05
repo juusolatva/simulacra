@@ -349,48 +349,78 @@ mod tests {
         Palette::new(stops).unwrap()
     }
 
+    /// Reads codes packed least significant bit first.
+    struct CodeReader<'a> {
+        data: &'a [u8],
+        position: usize,
+        buffer: u32,
+        bits: u32,
+    }
+
+    impl CodeReader<'_> {
+        fn read(&mut self, width: u32) -> usize {
+            while self.bits < width {
+                self.buffer |= u32::from(self.data[self.position]) << self.bits;
+                self.position += 1;
+                self.bits += 8;
+            }
+            let code = (self.buffer & ((1 << width) - 1)) as usize;
+            self.buffer >>= width;
+            self.bits -= width;
+            code
+        }
+    }
+
+    /// The single bytes; codes 256 and 257 (clear, end) hold empty placeholders.
+    fn fresh_table() -> Vec<Vec<u8>> {
+        let mut table: Vec<Vec<u8>> = (0..=255u8).map(|i| vec![i]).collect();
+        table.extend([vec![], vec![]]);
+        table
+    }
+
+    /// The string `code` stands for. A code not yet in the table is the
+    /// entry being added with it: `previous` plus its own first byte.
+    fn decoded_entry(table: &[Vec<u8>], previous: Option<&Vec<u8>>, code: usize) -> Vec<u8> {
+        table.get(code).cloned().unwrap_or_else(|| {
+            let p = previous.unwrap();
+            [p.clone(), vec![p[0]]].concat()
+        })
+    }
+
+    /// The code width once the table has `len` entries: one bit more when
+    /// the table fills the current width, up to 12.
+    fn grown(width: u32, len: usize) -> u32 {
+        if len == 1 << width && width < 12 {
+            width + 1
+        } else {
+            width
+        }
+    }
+
     /// A straightforward LZW decoder, independent of the encoder.
     fn lzw_decode(data: &[u8]) -> Vec<u8> {
-        // Codes 256 and 257 (clear, end) hold empty placeholders.
-        let fresh = || {
-            let mut table: Vec<Vec<u8>> = (0..=255u8).map(|i| vec![i]).collect();
-            table.extend([vec![], vec![]]);
-            table
+        let mut reader = CodeReader {
+            data,
+            position: 0,
+            buffer: 0,
+            bits: 0,
         };
-        let (mut table, mut out) = (fresh(), Vec::new());
-        let (mut width, mut bits, mut buffer, mut position) = (9, 0, 0u32, 0);
+        let (mut table, mut width, mut out) = (fresh_table(), 9, Vec::new());
         let mut previous: Option<Vec<u8>> = None;
         loop {
-            while bits < width {
-                buffer |= u32::from(data[position]) << bits;
-                position += 1;
-                bits += 8;
-            }
-            let code = (buffer & ((1 << width) - 1)) as usize;
-            buffer >>= width;
-            bits -= width;
-            if code == 256 {
-                (table, width, previous) = (fresh(), 9, None);
-                continue;
-            }
-            if code == 257 {
-                return out;
-            }
-            let entry = match table.get(code) {
-                Some(entry) => entry.clone(),
-                None => {
-                    let p = previous.clone().unwrap();
-                    [p.clone(), vec![p[0]]].concat()
-                }
-            };
-            if let Some(p) = previous {
-                table.push([p, vec![entry[0]]].concat());
-                if table.len() == 1 << width && width < 12 {
-                    width += 1;
+            match reader.read(width) {
+                256 => (table, width, previous) = (fresh_table(), 9, None),
+                257 => return out,
+                code => {
+                    let entry = decoded_entry(&table, previous.as_ref(), code);
+                    if let Some(p) = previous.take() {
+                        table.push([p, vec![entry[0]]].concat());
+                        width = grown(width, table.len());
+                    }
+                    out.extend_from_slice(&entry);
+                    previous = Some(entry);
                 }
             }
-            out.extend_from_slice(&entry);
-            previous = Some(entry);
         }
     }
 

@@ -54,42 +54,43 @@ impl Fixture {
 
 /// JSON pointers to the first number at each distinct path, with list
 /// indices collapsed (`/stars/0/1` stands for every star's second field).
-fn first_numbers(
-    value: &Value,
-    pointer: &str,
-    pattern: &str,
-    out: &mut Vec<String>,
-    seen: &mut HashSet<String>,
-) {
-    match value {
-        Value::Number(_) => {
-            if seen.insert(pattern.to_owned()) {
-                out.push(pointer.to_owned());
+#[derive(Default)]
+struct FirstNumbers {
+    pointers: Vec<String>,
+    /// The collapsed paths already seen.
+    seen: HashSet<String>,
+}
+
+impl FirstNumbers {
+    fn of(value: &Value) -> Vec<String> {
+        let mut found = FirstNumbers::default();
+        found.visit(value, "", "");
+        found.pointers
+    }
+
+    fn visit(&mut self, value: &Value, pointer: &str, pattern: &str) {
+        match value {
+            Value::Number(_) => {
+                if self.seen.insert(pattern.to_owned()) {
+                    self.pointers.push(pointer.to_owned());
+                }
             }
-        }
-        Value::Array(items) => {
-            for (i, item) in items.iter().enumerate() {
-                first_numbers(
-                    item,
-                    &format!("{pointer}/{i}"),
-                    &format!("{pattern}/[]"),
-                    out,
-                    seen,
-                );
+            Value::Array(items) => {
+                for (i, item) in items.iter().enumerate() {
+                    self.visit(item, &format!("{pointer}/{i}"), &format!("{pattern}/[]"));
+                }
             }
-        }
-        Value::Object(fields) => {
-            for (key, item) in fields {
-                first_numbers(
-                    item,
-                    &format!("{pointer}/{key}"),
-                    &format!("{pattern}/{key}"),
-                    out,
-                    seen,
-                );
+            Value::Object(fields) => {
+                for (key, item) in fields {
+                    self.visit(
+                        item,
+                        &format!("{pointer}/{key}"),
+                        &format!("{pattern}/{key}"),
+                    );
+                }
             }
+            _ => {}
         }
-        _ => {}
     }
 }
 
@@ -118,10 +119,8 @@ fn every_scene_number_is_range_checked() {
         fixture
             .validate(&fixture.scene)
             .unwrap_or_else(|err| panic!("{style}: {err}"));
-        let mut pointers = Vec::new();
-        first_numbers(&fixture.scene, "", "", &mut pointers, &mut HashSet::new());
         let mut floats = 0;
-        for pointer in pointers {
+        for pointer in FirstNumbers::of(&fixture.scene) {
             let mut scene = fixture.scene.clone();
             *scene.pointer_mut(&pointer).expect("pointer") = json!(1e300);
             let Ok(loaded) = scene_from_json(style, &scene.to_string()) else {

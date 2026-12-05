@@ -11,10 +11,37 @@ fn named(name: &str) -> Palette {
     Palette::new(palette_stops(name).expect(name).to_vec()).unwrap()
 }
 
-fn rgb(style: &str, w: usize, h: usize, seed: i64, palette: &Palette, phase: f64) -> Vec<u8> {
-    let scene = build_scene(style, w, h, seed, palette, phase).expect(style);
-    render(&*scene, w, h, seed32(seed), palette)
-        .unwrap_or_else(|err| panic!("{style} at {w}x{h}: {err}"))
+/// A canvas, seed and phase to render styles at.
+#[derive(Clone, Copy)]
+struct Shot {
+    w: usize,
+    h: usize,
+    seed: i64,
+    phase: f64,
+}
+
+impl Shot {
+    /// `w` x `h` with `seed`, at phase 0.
+    fn new(w: usize, h: usize, seed: i64) -> Self {
+        Shot {
+            w,
+            h,
+            seed,
+            phase: 0.0,
+        }
+    }
+
+    fn at(self, phase: f64) -> Self {
+        Shot { phase, ..self }
+    }
+
+    /// `style`'s scene built and rendered through the checked `render`.
+    fn rgb(self, style: &str, palette: &Palette) -> Vec<u8> {
+        let Shot { w, h, seed, phase } = self;
+        let scene = build_scene(style, w, h, seed, palette, phase).expect(style);
+        render(&*scene, w, h, seed32(seed), palette)
+            .unwrap_or_else(|err| panic!("{style} at {w}x{h}: {err}"))
+    }
 }
 
 /// Every style, after checking the builder list against the registry.
@@ -32,7 +59,7 @@ fn every_style_renders_with_every_palette() {
         let palette = named(name);
         for style in styles() {
             assert_eq!(
-                rgb(style, 9, 7, 3, &palette, 0.0).len(),
+                Shot::new(9, 7, 3).rgb(style, &palette).len(),
                 9 * 7 * 3,
                 "{style} {name}"
             );
@@ -63,7 +90,7 @@ fn every_style_uses_a_wide_palette_range() {
         best
     };
     for style in styles() {
-        let image = rgb(style, 64, 64, 3, &palette, 0.0);
+        let image = Shot::new(64, 64, 3).rgb(style, &palette);
         let positions: Vec<usize> = (0..64)
             .step_by(3)
             .flat_map(|y| (0..64).step_by(3).map(move |x| (y * 64 + x) * 3))
@@ -79,8 +106,8 @@ fn rendering_is_deterministic() {
     let palette = named("sunset");
     for style in styles() {
         assert_eq!(
-            rgb(style, 32, 24, 7, &palette, 0.37),
-            rgb(style, 32, 24, 7, &palette, 0.37),
+            Shot::new(32, 24, 7).at(0.37).rgb(style, &palette),
+            Shot::new(32, 24, 7).at(0.37).rgb(style, &palette),
             "{style}"
         );
     }
@@ -90,14 +117,14 @@ fn rendering_is_deterministic() {
 fn every_style_moves_and_loops() {
     let palette = named("rainbow");
     for style in styles() {
-        let start = rgb(style, 40, 30, 5, &palette, 0.0);
+        let start = Shot::new(40, 30, 5).rgb(style, &palette);
         assert_ne!(
             start,
-            rgb(style, 40, 30, 5, &palette, 0.25),
+            Shot::new(40, 30, 5).at(0.25).rgb(style, &palette),
             "{style} does not move"
         );
         for whole in [1.0, -1.0, 3.0] {
-            let looped = rgb(style, 40, 30, 5, &palette, whole);
+            let looped = Shot::new(40, 30, 5).at(whole).rgb(style, &palette);
             let worst = start
                 .iter()
                 .zip(&looped)
@@ -117,13 +144,15 @@ fn huge_phases_reduce_to_a_loop_position() {
     let palette = named("neon");
     for style in styles() {
         assert_eq!(
-            rgb(style, 20, 14, 3, &palette, 1e308),
-            rgb(style, 20, 14, 3, &palette, 0.0),
+            Shot::new(20, 14, 3).at(1e308).rgb(style, &palette),
+            Shot::new(20, 14, 3).rgb(style, &palette),
             "{style} at 1e308"
         );
         assert_eq!(
-            rgb(style, 20, 14, 3, &palette, 2f64.powi(40) + 0.25),
-            rgb(style, 20, 14, 3, &palette, 0.25),
+            Shot::new(20, 14, 3)
+                .at(2f64.powi(40) + 0.25)
+                .rgb(style, &palette),
+            Shot::new(20, 14, 3).at(0.25).rgb(style, &palette),
             "{style} at 2**40 + 0.25"
         );
     }
@@ -135,7 +164,7 @@ fn every_style_renders_at_tiny_sizes() {
     for style in styles() {
         for (w, h) in [(1, 1), (1, 9), (9, 1)] {
             assert_eq!(
-                rgb(style, w, h, 17, &palette, 0.0).len(),
+                Shot::new(w, h, 17).rgb(style, &palette).len(),
                 w * h * 3,
                 "{style} {w}x{h}"
             );
@@ -192,8 +221,8 @@ fn wave_styles_are_not_aliased() {
         "optics",
         "opart",
     ] {
-        let coarse = roughness(&rgb(style, 32, 32, 1, &palette, 0.0), 32, 32);
-        let fine = roughness(&rgb(style, 128, 128, 1, &palette, 0.0), 128, 128);
+        let coarse = roughness(&Shot::new(32, 32, 1).rgb(style, &palette), 32, 32);
+        let fine = roughness(&Shot::new(128, 128, 1).rgb(style, &palette), 128, 128);
         assert!(
             fine < coarse / 2.0,
             "{style}: {fine} at 128 vs {coarse} at 32"
@@ -206,7 +235,7 @@ fn ring_styles_scale_with_the_canvas() {
     let palette = named("deep");
     let background = palette.stop(0);
     let coverage = |style: &str, size: usize| {
-        let image = rgb(style, size, size, 4, &palette, 0.0);
+        let image = Shot::new(size, size, 4).rgb(style, &palette);
         let covered = image.chunks(3).filter(|p| **p != background[..]).count();
         covered as f64 / (size * size) as f64
     };
@@ -231,7 +260,7 @@ fn formerly_flat_styles_have_spatial_detail() {
         "horizon",
         "ink",
     ] {
-        let image = rgb(style, 64, 48, 1, &palette, 0.0);
+        let image = Shot::new(64, 48, 1).rgb(style, &palette);
         let colors: std::collections::HashSet<&[u8]> = image.chunks(3).collect();
         assert!(colors.len() > 16, "{style} has {} colors", colors.len());
         // A silhouette row can have only two colors; it still needs edges.

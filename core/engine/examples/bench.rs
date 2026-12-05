@@ -27,64 +27,84 @@ struct Options {
     styles: Vec<String>,
 }
 
-fn parse(mut args: impl Iterator<Item = String>) -> Result<Options, String> {
-    let mut options = Options {
-        width: 640,
-        height: 480,
-        phase: 0.37,
-        seed: 1,
-        repeat: 3,
-        palette: "deep".to_owned(),
-        styles: SCENE_BUILDERS.iter().map(|s| (*s).to_owned()).collect(),
-    };
-    while let Some(flag) = args.next() {
-        let value = args.next().ok_or_else(|| format!("{flag} needs a value"))?;
+impl Default for Options {
+    fn default() -> Self {
+        Options {
+            width: 640,
+            height: 480,
+            phase: 0.37,
+            seed: 1,
+            repeat: 3,
+            palette: "deep".to_owned(),
+            styles: SCENE_BUILDERS.iter().map(|s| (*s).to_owned()).collect(),
+        }
+    }
+}
+
+impl Options {
+    /// Sets the option `flag` to `value`.
+    fn set(&mut self, flag: &str, value: String) -> Result<(), String> {
         let number = |v: &str| {
             v.parse::<usize>()
                 .map_err(|_| format!("{flag}: not a whole number: {v}"))
         };
-        match flag.as_str() {
-            "--width" => options.width = number(&value)?,
-            "--height" => options.height = number(&value)?,
-            "--repeat" => options.repeat = number(&value)?.max(1),
+        match flag {
+            "--width" => self.width = number(&value)?,
+            "--height" => self.height = number(&value)?,
+            "--repeat" => self.repeat = number(&value)?.max(1),
             "--seed" => {
-                options.seed = value
+                self.seed = value
                     .parse()
                     .map_err(|_| format!("--seed: not an integer: {value}"))?
             }
             "--phase" => {
-                options.phase = value
+                self.phase = value
                     .parse()
                     .map_err(|_| format!("--phase: not a number: {value}"))?
             }
-            "--palette" => options.palette = value,
-            "--styles" => options.styles = value.split(',').map(str::to_owned).collect(),
+            "--palette" => self.palette = value,
+            "--styles" => self.styles = value.split(',').map(str::to_owned).collect(),
             _ => return Err(format!("unknown option {flag}")),
         }
+        Ok(())
     }
-    if options.width == 0 || options.height == 0 {
-        return Err("width and height must be positive".to_owned());
+
+    /// Refuses a canvas outside the binary's limits and unknown names.
+    fn check(&self) -> Result<(), String> {
+        if self.width == 0 || self.height == 0 {
+            return Err("width and height must be positive".to_owned());
+        }
+        // The binary's limits: some scenes grow with a side alone and are built
+        // before the checked render can refuse the canvas.
+        if self.width.max(self.height) > MAX_SIDE
+            || self.width.saturating_mul(self.height) > MAX_FRAME_PIXELS
+        {
+            return Err(format!(
+                "{} x {} is over the limits ({MAX_SIDE} pixels a side, {MAX_FRAME_PIXELS} in all)",
+                self.width, self.height
+            ));
+        }
+        if let Some(style) = self
+            .styles
+            .iter()
+            .find(|s| !SCENE_BUILDERS.contains(&s.as_str()))
+        {
+            return Err(format!("unknown style '{style}'"));
+        }
+        if palette_stops(&self.palette).is_none() {
+            return Err(format!("unknown palette '{}'", self.palette));
+        }
+        Ok(())
     }
-    // The binary's limits: some scenes grow with a side alone and are built
-    // before the checked render can refuse the canvas.
-    if options.width.max(options.height) > MAX_SIDE
-        || options.width.saturating_mul(options.height) > MAX_FRAME_PIXELS
-    {
-        return Err(format!(
-            "{} x {} is over the limits ({MAX_SIDE} pixels a side, {MAX_FRAME_PIXELS} in all)",
-            options.width, options.height
-        ));
+}
+
+fn parse(mut args: impl Iterator<Item = String>) -> Result<Options, String> {
+    let mut options = Options::default();
+    while let Some(flag) = args.next() {
+        let value = args.next().ok_or_else(|| format!("{flag} needs a value"))?;
+        options.set(&flag, value)?;
     }
-    if let Some(style) = options
-        .styles
-        .iter()
-        .find(|s| !SCENE_BUILDERS.contains(&s.as_str()))
-    {
-        return Err(format!("unknown style '{style}'"));
-    }
-    if palette_stops(&options.palette).is_none() {
-        return Err(format!("unknown palette '{}'", options.palette));
-    }
+    options.check()?;
     Ok(options)
 }
 
