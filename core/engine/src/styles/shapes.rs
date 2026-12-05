@@ -139,7 +139,7 @@ impl Style for Shard {
 fn shard_value(
     mut v: f64,
     (x, y): Point,
-    (r, poly, cracks): &(f64, Vec<Point>, Vec<Segment>),
+    &(r, ref poly, ref cracks): &(f64, Vec<Point>, Vec<Segment>),
 ) -> f64 {
     let sigma = (r * 0.9).max(1.0);
     let halo = gaussian(poly_min_dist(x, y, poly), sigma);
@@ -188,15 +188,15 @@ impl Style for Prism {
 fn gem_value(
     mut v: f64,
     (x, y): Point,
-    (gx, gy, r, glow, layers): &(f64, f64, f64, f64, Vec<PrismLayer>),
+    &(gx, gy, r, glow, ref layers): &(f64, f64, f64, f64, Vec<PrismLayer>),
 ) -> f64 {
-    if (x - gx).abs() > *r || (y - gy).abs() > *r {
+    if (x - gx).abs() > r || (y - gy).abs() > r {
         return v;
     }
-    for (poly, ridge, gain) in layers {
+    for &(ref poly, ridge, gain) in layers {
         if point_in_poly(x, y, poly) {
             let d = poly_min_dist(x, y, poly);
-            v += glow * (0.25 * gain + gaussian(d, *ridge));
+            v += glow * (0.25 * gain + gaussian(d, ridge));
         }
     }
     v
