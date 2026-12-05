@@ -2,8 +2,9 @@
 
 [![Tests](https://github.com/juusolatva/simulacra/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/juusolatva/simulacra/actions/workflows/tests.yml)
 [![Quality Gate Status](https://sonarcloud.io/api/project_badges/measure?project=juusolatva_abstract-art&metric=alert_status)](https://sonarcloud.io/summary/new_code?id=juusolatva_abstract-art)
+[![CodeScene Average Code Health](https://codescene.io/projects/88710/status-badges/average-code-health)](https://codescene.io/projects/88710)
 [![Coverage](https://sonarcloud.io/api/project_badges/measure?project=juusolatva_abstract-art&metric=coverage)](https://sonarcloud.io/summary/overall?id=juusolatva_abstract-art)
-[![License: MIT](https://img.shields.io/github/license/juusolatva/simulacra)](LICENSE)
+[![Rust](https://img.shields.io/badge/rust-2024%20edition-orange?logo=rust)](core/Cargo.toml)
 
 Generate images and seamless animations from mathematical patterns, noise fields, simulated physical processes, and seeded randomness. Some styles are purely abstract (plasma, op art, strange attractors); others are stylized representations of real phenomena, such as a lunar surface, a black hole, a supernova remnant, paper marbling, or Chladni figures. `simulacra` is a single command-line program written in Rust, with **48 styles**, **24 palettes**, static PNG output, and looping animated output as APNG or GIF. It renders in parallel on every processor core.
 
