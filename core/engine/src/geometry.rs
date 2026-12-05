@@ -42,6 +42,22 @@ pub fn py_sum(values: impl IntoIterator<Item = f64>) -> f64 {
     total
 }
 
+/// The first of the smallest values.
+pub(crate) fn py_min(values: impl IntoIterator<Item = f64>) -> f64 {
+    values
+        .into_iter()
+        .reduce(|best, v| if v < best { v } else { best })
+        .expect("values")
+}
+
+/// The first of the largest values.
+pub(crate) fn py_max(values: impl IntoIterator<Item = f64>) -> f64 {
+    values
+        .into_iter()
+        .reduce(|best, v| if v > best { v } else { best })
+        .expect("values")
+}
+
 /// Ray-casting point-in-polygon test.
 pub fn point_in_poly(x: f64, y: f64, poly: &[Point]) -> bool {
     let mut inside = false;
