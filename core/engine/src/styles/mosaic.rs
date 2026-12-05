@@ -130,8 +130,9 @@ fn shift(phase: f64, period: i64) -> i64 {
 }
 
 impl Region {
-    /// Draws region `index` of the patchwork.
-    fn draw(rng: &mut PyRandom, index: usize, seed: i64, cols: i64, rows: i64) -> Self {
+    /// Draws region `index` of the patchwork, its centre on a grid of
+    /// `(cols, rows)` tiles.
+    fn draw(rng: &mut PyRandom, index: usize, seed: i64, (cols, rows): (i64, i64)) -> Self {
         let kind = *rng.choice(&PATTERNS);
         let ci = rng.randrange(cols);
         let cj = rng.randrange(rows);
@@ -199,52 +200,69 @@ impl Region {
                 let along = if self.flip > 0 { i } else { j };
                 (along + shift(phase, cycle)).div_euclid(q)
             }
-            Pattern::Lattice => {
-                let p = q + 3;
-                let a = (i + j + shift(phase, p)).rem_euclid(p);
-                let b = (i - j).rem_euclid(p);
-                if a == 0 || b == 0 {
-                    1
-                } else if a == p / 2 && b == p / 2 {
-                    2
-                } else {
-                    0
-                }
-            }
-            Pattern::Rosette => {
-                let p = 2 * q + 7;
-                let half = p / 2;
-                let u = (di + half).rem_euclid(p) - half;
-                let v = (dj + half).rem_euclid(p) - half;
-                if u == 0 && v == 0 {
-                    2
-                } else if u == 0 || v == 0 || u.abs() == v.abs() {
-                    1
-                } else {
-                    0
-                }
-            }
-            Pattern::Smear => {
-                let n = fbm_loop(i as f64 * 1.1, j as f64 * 3.2, self.seed, 3, phase);
-                #[allow(
-                    clippy::manual_clamp,
-                    reason = "max(0.0, min(0.999, n)) maps NaN to 0.999, where clamp() keeps NaN"
-                )]
-                let t = contrast(n, 2.5).min(0.999).max(0.0);
-                (t * self.levels.len() as f64) as i64
-            }
-            Pattern::Maze => {
-                let (lx, ly) = (i.rem_euclid(2), j.rem_euclid(2));
-                if lx == 1 && ly == 1 {
-                    return 0;
-                }
-                if lx == 0 && ly == 0 {
-                    return 1;
-                }
-                let across = hash(i.div_euclid(2), j.div_euclid(2), self.seed) < 0.5;
-                i64::from(across == (ly == 0))
-            }
+            Pattern::Lattice => self.lattice_band(i, j, phase),
+            Pattern::Rosette => self.rosette_band(di, dj),
+            Pattern::Smear => self.smear_band(i, j, phase),
+            Pattern::Maze => self.maze_band(i, j),
         }
+    }
+
+    /// Lattice: lines along both diagonals (1) with a jewel (2) in the
+    /// middle of each cell, set in black (0).
+    fn lattice_band(&self, i: i64, j: i64, phase: f64) -> i64 {
+        let p = self.q + 3;
+        let a = (i + j + shift(phase, p)).rem_euclid(p);
+        let b = (i - j).rem_euclid(p);
+        if a == 0 || b == 0 {
+            1
+        } else if a == p / 2 && b == p / 2 {
+            2
+        } else {
+            0
+        }
+    }
+
+    /// Rosette: repeated stars around the region centre, at offset
+    /// `(di, dj)` from it: a centre (2), rays along the axes and diagonals
+    /// (1), black elsewhere (0).
+    fn rosette_band(&self, di: i64, dj: i64) -> i64 {
+        let p = 2 * self.q + 7;
+        let half = p / 2;
+        let u = (di + half).rem_euclid(p) - half;
+        let v = (dj + half).rem_euclid(p) - half;
+        if u == 0 && v == 0 {
+            2
+        } else if [u, v].contains(&0) || u.abs() == v.abs() {
+            1
+        } else {
+            0
+        }
+    }
+
+    /// Smear: looping noise stretched across the levels.
+    fn smear_band(&self, i: i64, j: i64, phase: f64) -> i64 {
+        let n = fbm_loop(i as f64 * 1.1, j as f64 * 3.2, self.seed, 3, phase);
+        #[allow(
+            clippy::manual_clamp,
+            reason = "max(0.0, min(0.999, n)) maps NaN to 0.999, where clamp() keeps NaN"
+        )]
+        let t = contrast(n, 2.5).min(0.999).max(0.0);
+        (t * self.levels.len() as f64) as i64
+    }
+
+    /// Maze: in each 2×2 block, the tile at two even coordinates takes 1
+    /// and the one at two odd coordinates 0; of the other two, a hash of
+    /// the block picks which one takes 1.
+    fn maze_band(&self, i: i64, j: i64) -> i64 {
+        let (lx, ly) = (i.rem_euclid(2), j.rem_euclid(2));
+        if lx == 1 && ly == 1 {
+            return 0;
+        }
+        if lx == 0 && ly == 0 {
+            return 1;
+        }
+        let across = hash(i.div_euclid(2), j.div_euclid(2), self.seed) < 0.5;
+        i64::from(across == (ly == 0))
     }
 }
 
@@ -369,7 +387,7 @@ impl BuildScene for Mosaic {
         let sparkle = rng.uniform(0.75, 1.0);
         let count = rng.randint(14, 22) as usize;
         let regions = (0..count)
-            .map(|k| Region::draw(&mut rng, k, seed, span_i, span_j))
+            .map(|k| Region::draw(&mut rng, k, seed, (span_i, span_j)))
             .collect();
         let layout = Layout {
             seed: seed32(seed),
