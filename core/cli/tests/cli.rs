@@ -9,7 +9,7 @@ use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
-use common::{decode_gif, decode_png};
+use common::{Decoded, decode_gif, decode_png};
 
 fn bin() -> Command {
     Command::new(env!("CARGO_BIN_EXE_simulacra"))
@@ -43,6 +43,22 @@ fn run_ok(args: &[&str]) -> String {
     String::from_utf8(out.stdout).unwrap()
 }
 
+/// Checks a decoded file's size and frame count.
+fn assert_shape(decoded: &Decoded, shape: (u32, u32, usize)) {
+    assert_eq!((decoded.width, decoded.height, decoded.frames.len()), shape);
+}
+
+/// Checks that a decoded file has one frame per delay, those delays, and
+/// the given looping.
+fn assert_timing(decoded: &Decoded, loops: bool, delays: &[(u16, u16)], label: &str) {
+    assert_eq!(decoded.frames.len(), delays.len(), "{label}");
+    assert_eq!(
+        (decoded.loops, &decoded.delays[..]),
+        (loops, delays),
+        "{label}"
+    );
+}
+
 fn still_png(width: u32, height: u32) -> Vec<u8> {
     let dir = tempdir(&format!("still-{width}x{height}"));
     let out = dir.join("a.png");
@@ -69,14 +85,10 @@ fn decoders_read_what_the_binary_writes() {
     run_ok(&[&common[..], &["--out", path(&gif)]].concat());
     let p = decode_png(&fs::read(&png).unwrap()).unwrap();
     let g = decode_gif(&fs::read(&gif).unwrap()).unwrap();
-    assert_eq!((p.width, p.height, p.frames.len()), (7, 5, 3));
-    assert_eq!((g.width, g.height, g.frames.len()), (7, 5, 3));
-    assert!(
-        p.frames
-            .iter()
-            .chain(&g.frames)
-            .all(|f| f.len() == 7 * 5 * 3)
-    );
+    for decoded in [&p, &g] {
+        assert_shape(decoded, (7, 5, 3));
+        assert!(decoded.frames.iter().all(|f| f.len() == 7 * 5 * 3));
+    }
     assert_ne!(p.frames[0], p.frames[1]);
 }
 
@@ -189,17 +201,25 @@ fn decoders_return_known_pixels_from_hand_built_files() {
     }
 }
 
-fn hand_gif(width: u16, height: u16, table: &[[u8; 3]], indices: &[u8]) -> Vec<u8> {
+/// Literal codes for `indices` between a clear and an end code, with a
+/// clear code every 254 codes, so the decoder's table never reaches 512
+/// entries and the code width stays 9 bits.
+fn literal_codes(indices: &[u8]) -> Vec<u16> {
     let mut codes = vec![256u16];
-    for (n, &i) in indices.iter().enumerate() {
-        if n > 0 && n % 254 == 0 {
+    for (n, run) in indices.chunks(254).enumerate() {
+        if n > 0 {
             codes.push(256);
         }
-        codes.push(u16::from(i));
+        codes.extend(run.iter().map(|&i| u16::from(i)));
     }
     codes.push(257);
+    codes
+}
+
+/// Packs 9-bit codes, least significant bit first.
+fn pack_9_bit(codes: &[u16]) -> Vec<u8> {
     let (mut packed, mut buffer, mut bits) = (Vec::new(), 0u32, 0);
-    for code in codes {
+    for &code in codes {
         buffer |= u32::from(code) << bits;
         bits += 9;
         while bits >= 8 {
@@ -211,6 +231,10 @@ fn hand_gif(width: u16, height: u16, table: &[[u8; 3]], indices: &[u8]) -> Vec<u
     if bits > 0 {
         packed.push(buffer as u8);
     }
+    packed
+}
+
+fn hand_gif(width: u16, height: u16, table: &[[u8; 3]], indices: &[u8]) -> Vec<u8> {
     let mut gif = b"GIF89a".to_vec();
     gif.extend(width.to_le_bytes());
     gif.extend(height.to_le_bytes());
@@ -221,7 +245,7 @@ fn hand_gif(width: u16, height: u16, table: &[[u8; 3]], indices: &[u8]) -> Vec<u
     gif.extend(width.to_le_bytes());
     gif.extend(height.to_le_bytes());
     gif.extend([0, 8]);
-    for block in packed.chunks(255) {
+    for block in pack_9_bit(&literal_codes(indices)).chunks(255) {
         gif.push(block.len() as u8);
         gif.extend(block);
     }
@@ -273,28 +297,23 @@ fn pixels(file: &Path) -> Vec<Vec<u8>> {
     common::decode(file).unwrap().frames
 }
 
+fn listing(flag: &str) -> Vec<String> {
+    run_ok(&[flag]).lines().map(String::from).collect()
+}
+
 #[test]
 fn lists_are_sorted_and_complete() {
-    let styles: Vec<String> = run_ok(&["--list-styles"])
-        .lines()
-        .map(String::from)
-        .collect();
-    let mut sorted = styles.clone();
-    sorted.sort();
-    assert_eq!(styles, sorted);
-    assert_eq!(styles, SCENE_BUILDERS);
-    assert_eq!(styles.len(), 48);
-    assert!(styles.iter().any(|s| s == "waves"));
-    let palettes: Vec<String> = run_ok(&["--list-palettes"])
-        .lines()
-        .map(String::from)
-        .collect();
-    let names: Vec<&str> = PALETTES.iter().map(|(name, _)| *name).collect();
-    assert_eq!(palettes, names);
-    let mut sorted = palettes.clone();
-    sorted.sort();
-    assert_eq!(palettes, sorted);
-    assert_eq!(palettes.len(), 24);
+    assert!(SCENE_BUILDERS.contains(&"waves"));
+    let palettes: Vec<&str> = PALETTES.iter().map(|(name, _)| *name).collect();
+    for (flag, expected, count) in [
+        ("--list-styles", SCENE_BUILDERS.to_vec(), 48),
+        ("--list-palettes", palettes, 24),
+    ] {
+        let listed = listing(flag);
+        assert!(listed.is_sorted(), "{flag}: {listed:?}");
+        assert_eq!(listed.len(), count, "{flag}");
+        assert_eq!(listed, expected, "{flag}");
+    }
 }
 
 #[test]
@@ -308,10 +327,7 @@ fn defaults_write_art_png_256_square() {
     );
     assert_eq!(stderr(&out), "");
     let image = common::decode(&dir.join("art.png")).unwrap();
-    assert_eq!(
-        (image.width, image.height, image.frames.len()),
-        (256, 256, 1)
-    );
+    assert_shape(&image, (256, 256, 1));
     assert!(image.delays.is_empty());
     assert!(!image.loops);
 }
@@ -335,9 +351,7 @@ fn animation_reports_frames_and_fps_and_stores_delays() {
         "wrote 4 animation frames to a.png (waves, seed=1, palette=deep, 30 fps)\n"
     );
     let apng = common::decode(&dir.join("a.png")).unwrap();
-    assert_eq!(apng.frames.len(), 4);
-    assert!(apng.loops);
-    assert_eq!(apng.delays, [(1, 30); 4]);
+    assert_timing(&apng, true, &[(1, 30); 4], "apng");
     assert!(apng.frames.windows(2).any(|w| w[0] != w[1]));
     for (fps, hundredths) in [("30", 3), ("12", 8), ("65535", 2)] {
         run_in(
@@ -349,15 +363,11 @@ fn animation_reports_frames_and_fps_and_stores_delays() {
             .concat(),
         );
         let gif = common::decode(&dir.join("a.gif")).unwrap();
-        assert_eq!(gif.frames.len(), 4, "fps {fps}");
-        assert!(gif.loops);
-        assert_eq!(gif.delays, [(hundredths, 100); 4], "fps {fps}");
+        assert_timing(&gif, true, &[(hundredths, 100); 4], &format!("fps {fps}"));
     }
     run_in(&dir, &[&small[..], &["--out", "still.gif"]].concat());
     let still = common::decode(&dir.join("still.gif")).unwrap();
-    assert_eq!(still.frames.len(), 1);
-    assert!(!still.loops);
-    assert_eq!(still.delays, [(8, 100)]);
+    assert_timing(&still, false, &[(8, 100)], "still gif");
 }
 
 #[test]
@@ -396,8 +406,7 @@ fn gif_pixels_stay_close_to_the_source_rgb() {
     run_in(&dir, &[&args[..], &["--out", "a.gif"]].concat());
     let source = common::decode(&dir.join("a.png")).unwrap();
     let gif = common::decode(&dir.join("a.gif")).unwrap();
-    assert_eq!((gif.frames.len(), gif.loops), (3, true));
-    assert_eq!(gif.delays, [(10, 100); 3]);
+    assert_timing(&gif, true, &[(10, 100); 3], "gif");
     for (rgb, mapped) in source.frames.iter().zip(&gif.frames) {
         let worst = rgb
             .iter()
@@ -507,77 +516,103 @@ fn repeated_options_take_their_last_value() {
     assert_eq!(image.frames, pixels(&dir.join("b.png")));
 }
 
-#[test]
-fn refused_arguments_exit_2_with_their_message() {
-    let big = (1u64 << 32).to_string();
-    let seed = ((1u64 << 63) - 2).to_string();
-    let apng_frames = ((1u64 << 31) + 1).to_string();
-    let cases: &[(&[&str], &str)] = &[
-        (&["--width", "0"], "width and height must be positive"),
-        (
-            &["--width", "10001", "--height", "10000"],
-            "the limit is 100000000",
-        ),
-        (
-            &["--width", "1", "--height", "100000000"],
-            "1 x 100000000 has a side over 100000 pixels",
-        ),
-        (
-            &["--no-limits", "--width", &big, "--height", "1"],
-            "cannot exceed 4294967295",
-        ),
-        (&["--phase", "inf"], "phase must be a finite number"),
-        (&["--frames", "0"], "frames must be positive"),
-        (
-            &["--width", "0", "--frames", "0"],
-            "width and height must be positive",
-        ),
-        (
-            &["--slideshow", "--frames", "4", "--seed", &seed],
-            "--slideshow seeds would pass 9223372036854775807",
-        ),
-        (
-            &["--width", "1", "--height", "1", "--frames", "65537"],
-            "65537 frames; the limit is 65536",
-        ),
-        (
-            &[
-                "--no-limits",
-                "--width",
-                "1",
-                "--height",
-                "1",
-                "--frames",
-                &apng_frames,
-            ],
-            "an APNG cannot hold more than 2147483648 frames",
-        ),
-        (&["--fps", "0"], "fps must be between 1 and 65535"),
-        (&["--fps", "65536"], "fps must be between 1 and 65535"),
-        (
-            &["--width", "1920", "--height", "1080", "--frames", "2072"],
-            "2072 frames of 1920 x 1080 are 4296499200 pixels in all; the limit is 4294967296",
-        ),
-        (&["--palette-stops", "ff0000"], "at least two colors"),
-        (
-            &["--out", "image.gif", "--width", "65536"],
-            "GIF width and height cannot exceed 65535 pixels",
-        ),
-        (&["--style", "no-such-style"], "no-such-style"),
-        (&["--seed", "3", "--random-seed"], "cannot be used with"),
-    ];
-    let dir = tempdir("refused");
+/// Runs each case in an empty directory: it must exit with status 2, print
+/// nothing on stdout and its message on stderr, and leave no file behind.
+fn assert_refused(dir_name: &str, cases: &[(&[&str], &str)]) {
+    let dir = tempdir(dir_name);
     for (args, message) in cases {
         let out = run_in(&dir, args);
-        assert_eq!(out.status.code(), Some(2), "{args:?}: {}", stderr(&out));
-        assert!(stderr(&out).contains(message), "{args:?}: {}", stderr(&out));
-        assert_eq!(stdout(&out), "", "{args:?}");
+        let files = fs::read_dir(&dir).unwrap().count();
         assert_eq!(
-            fs::read_dir(&dir).unwrap().count(),
-            0,
-            "{args:?} left a file"
+            (out.status.code(), stdout(&out), files),
+            (Some(2), "", 0),
+            "{args:?}: {}",
+            stderr(&out)
         );
+        assert!(stderr(&out).contains(message), "{args:?}: {}", stderr(&out));
     }
+}
+
+#[test]
+fn refused_sizes_and_limits_exit_2_with_their_message() {
+    let big = (1u64 << 32).to_string();
+    let apng_frames = ((1u64 << 31) + 1).to_string();
+    assert_refused(
+        "refused-sizes",
+        &[
+            (&["--width", "0"], "width and height must be positive"),
+            (
+                &["--width", "10001", "--height", "10000"],
+                "the limit is 100000000",
+            ),
+            (
+                &["--width", "1", "--height", "100000000"],
+                "1 x 100000000 has a side over 100000 pixels",
+            ),
+            (
+                &["--no-limits", "--width", &big, "--height", "1"],
+                "cannot exceed 4294967295",
+            ),
+            (
+                &["--width", "0", "--frames", "0"],
+                "width and height must be positive",
+            ),
+            (
+                &["--width", "1", "--height", "1", "--frames", "65537"],
+                "65537 frames; the limit is 65536",
+            ),
+            (
+                &[
+                    "--no-limits",
+                    "--width",
+                    "1",
+                    "--height",
+                    "1",
+                    "--frames",
+                    &apng_frames,
+                ],
+                "an APNG cannot hold more than 2147483648 frames",
+            ),
+            (
+                &["--width", "1920", "--height", "1080", "--frames", "2072"],
+                "2072 frames of 1920 x 1080 are 4296499200 pixels in all; the limit is 4294967296",
+            ),
+            (
+                &["--out", "image.gif", "--width", "65536"],
+                "GIF width and height cannot exceed 65535 pixels",
+            ),
+        ],
+    );
+}
+
+#[test]
+fn refused_numbers_exit_2_with_their_message() {
+    let seed = ((1u64 << 63) - 2).to_string();
+    assert_refused(
+        "refused-numbers",
+        &[
+            (&["--phase", "inf"], "phase must be a finite number"),
+            (&["--frames", "0"], "frames must be positive"),
+            (
+                &["--slideshow", "--frames", "4", "--seed", &seed],
+                "--slideshow seeds would pass 9223372036854775807",
+            ),
+            (&["--fps", "0"], "fps must be between 1 and 65535"),
+            (&["--fps", "65536"], "fps must be between 1 and 65535"),
+        ],
+    );
+}
+
+#[test]
+fn refused_names_and_combinations_exit_2_with_their_message() {
+    assert_refused(
+        "refused-names",
+        &[
+            (&["--palette-stops", "ff0000"], "at least two colors"),
+            (&["--style", "no-such-style"], "no-such-style"),
+            (&["--seed", "3", "--random-seed"], "cannot be used with"),
+        ],
+    );
 }
 
 #[test]

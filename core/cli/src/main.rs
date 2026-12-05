@@ -637,9 +637,13 @@ mod tests {
     fn hex_palettes_parse() {
         let stops = parse_hex_palette("#0c061c, 5814a8,f80").unwrap().0;
         assert_eq!(stops, [(12, 6, 28), (88, 20, 168), (255, 136, 0)]);
-        assert!(parse_hex_palette("ff8800").is_err(), "one color");
-        assert!(parse_hex_palette("ff8800,12345").is_err(), "five digits");
-        assert!(parse_hex_palette("ff8800,ggg").is_err(), "not hex");
+        for (text, why) in [
+            ("ff8800", "one color"),
+            ("ff8800,12345", "five digits"),
+            ("ff8800,ggg", "not hex"),
+        ] {
+            assert!(parse_hex_palette(text).is_err(), "{why}");
+        }
     }
 
     #[test]
@@ -680,16 +684,25 @@ mod tests {
 
     #[test]
     fn tiny_animations_are_limited_by_frame_count() {
-        assert!(check_limits(1, 1, 65_536).is_ok());
         let err = check_limits(1, 1, 65_537).unwrap_err();
         assert_eq!(
             err,
             "65537 frames; the limit is 65536 (use --no-limits to override)"
         );
         // Up to 256 x 256 the frame count binds; above, the pixel total does.
-        assert!(check_limits(256, 256, 65_536).is_ok());
-        assert!(check_limits(257, 256, 65_536).is_err());
-        assert!(check_limits(1, 1, 1 << 31).is_err(), "within 2**32 pixels");
+        // 2**31 one-pixel frames are within 2**32 pixels but over the count.
+        for (width, height, frames, allowed) in [
+            (1, 1, 65_536, true),
+            (256, 256, 65_536, true),
+            (257, 256, 65_536, false),
+            (1, 1, 1 << 31, false),
+        ] {
+            assert_eq!(
+                check_limits(width, height, frames).is_ok(),
+                allowed,
+                "{width} x {height}, {frames} frames"
+            );
+        }
     }
 
     #[test]
@@ -716,11 +729,20 @@ mod tests {
                 .map(|(_, phase)| phase)
                 .collect()
         };
-        assert_eq!(phases(0.0, 4), [0.0, 0.25, 0.5, 0.75]);
-        assert_eq!(phases(-0.25, 2), [0.75, 1.25]);
-        assert_eq!(phases(1.25, 3), [0.25, 0.25 + 1.0 / 3.0, 0.25 + 2.0 / 3.0]);
-        assert_eq!(phases(1e300, 2), [0.0, 0.5], "1e300 % 1.0 == 0.0");
-        assert_eq!(phases(-1e-20, 1), [1.0], "-1e-20 mod 1.0 rounds to 1.0");
+        for (phase, frames, expected, why) in [
+            (0.0, 4, &[0.0, 0.25, 0.5, 0.75][..], "quarter steps"),
+            (-0.25, 2, &[0.75, 1.25], "a negative phase wraps"),
+            (
+                1.25,
+                3,
+                &[0.25, 0.25 + 1.0 / 3.0, 0.25 + 2.0 / 3.0],
+                "thirds",
+            ),
+            (1e300, 2, &[0.0, 0.5], "1e300 % 1.0 == 0.0"),
+            (-1e-20, 1, &[1.0], "-1e-20 mod 1.0 rounds to 1.0"),
+        ] {
+            assert_eq!(phases(phase, frames), expected, "{why}");
+        }
     }
 
     #[test]
@@ -858,18 +880,27 @@ mod tests {
 
     #[test]
     fn frames_in_flight_follow_threads_and_the_memory_budget() {
-        // 1 GiB at 32 bytes per pixel plus 320 per pixel of width + 2 * height.
-        assert_eq!(frames_in_flight(1920, 1080, 100, 12), 12);
-        assert_eq!(frames_in_flight(1920, 1080, 100, 64), 15);
-        assert_eq!(frames_in_flight(3840, 2160, 100, 64), 4);
-        // Thin canvases are bounded by their scene's points, not their area:
-        // 32 MB of pixels but 64 MB of lissajous points at most.
-        assert_eq!(frames_in_flight(10, 100_000, 64, 64), 11);
-        assert_eq!(frames_in_flight(100_000, 10, 64, 64), 16);
-        assert_eq!(frames_in_flight(100_000, 1_000, 100, 64), 1);
-        assert_eq!(frames_in_flight(usize::MAX, usize::MAX, 100, 64), 1);
-        assert_eq!(frames_in_flight(64, 64, 3, 12), 3);
-        assert_eq!(frames_in_flight(64, 64, 1, 12), 1);
+        // (width, height, frames, threads, frames in flight)
+        for (width, height, frames, threads, expected) in [
+            // 1 GiB at 32 bytes per pixel plus 320 per pixel of width + 2 * height.
+            (1920, 1080, 100, 12, 12),
+            (1920, 1080, 100, 64, 15),
+            (3840, 2160, 100, 64, 4),
+            // Thin canvases are bounded by their scene's points, not their area:
+            // 32 MB of pixels but 64 MB of lissajous points at most.
+            (10, 100_000, 64, 64, 11),
+            (100_000, 10, 64, 64, 16),
+            (100_000, 1_000, 100, 64, 1),
+            (usize::MAX, usize::MAX, 100, 64, 1),
+            (64, 64, 3, 12, 3),
+            (64, 64, 1, 12, 1),
+        ] {
+            assert_eq!(
+                frames_in_flight(width, height, frames, threads),
+                expected,
+                "{width} x {height}, {frames} frames, {threads} threads"
+            );
+        }
     }
 
     fn parse(args: &[&str]) -> Args {

@@ -157,25 +157,40 @@ impl FrameReader {
         }
         self.sequence += 1;
         if tag == b"fdAT" {
-            if self.controls < 2 {
-                return Err("fdAT outside a frame after the first".into());
-            }
-            self.frames
-                .last_mut()
-                .unwrap()
-                .extend_from_slice(&body[4..]);
-            return Ok(());
+            self.frame_data(&body[4..])
+        } else {
+            self.frame_control(body)
         }
+    }
+
+    /// An `fdAT` chunk's data (after its sequence number), appended to the
+    /// frame its `fcTL` started.
+    fn frame_data(&mut self, data: &[u8]) -> Result<(), String> {
+        if self.controls < 2 {
+            return Err("fdAT outside a frame after the first".into());
+        }
+        self.frames.last_mut().unwrap().extend_from_slice(data);
+        Ok(())
+    }
+
+    /// An `fcTL` chunk: the frame must cover the whole canvas; its delay is
+    /// kept, and every frame after the first gets its own data.
+    fn frame_control(&mut self, body: &[u8]) -> Result<(), String> {
         let (width, height, _) = self.header.ok_or("fcTL before IHDR")?;
-        if (be32(&body[4..]), be32(&body[8..])) != (width, height)
-            || be32(&body[12..]) != 0
-            || be32(&body[16..]) != 0
-        {
+        let placement = (
+            be32(&body[4..]),
+            be32(&body[8..]),
+            be32(&body[12..]),
+            be32(&body[16..]),
+        );
+        if placement != (width, height, 0, 0) {
             return Err("an APNG frame does not cover the canvas".into());
         }
-        let (numerator, denominator) = (be16(&body[20..]), be16(&body[22..]));
-        self.delays
-            .push((numerator, if denominator == 0 { 100 } else { denominator }));
+        let denominator = match be16(&body[22..]) {
+            0 => 100,
+            stored => stored,
+        };
+        self.delays.push((be16(&body[20..]), denominator));
         self.controls += 1;
         if self.controls > 1 {
             self.frames.push(Vec::new());
@@ -281,60 +296,111 @@ fn unfilter(raw: &[u8], stride: usize) -> Result<Vec<u8>, String> {
     Ok(out)
 }
 
-/// Decodes GIF LZW data with minimum code size 8 into colour indices.
-fn lzw_decode(data: &[u8]) -> Result<Vec<u8>, String> {
-    const CLEAR: usize = 256;
-    const END: usize = 257;
-    let fresh = || -> Vec<Vec<u8>> {
-        (0..=255u8)
+const LZW_CLEAR: usize = 256;
+const LZW_END: usize = 257;
+/// Codes are at most 12 bits wide, so the table holds at most 4096 entries.
+const LZW_MAX_ENTRIES: usize = 4096;
+
+/// Reads variable-width codes packed least significant bit first.
+struct CodeReader<'a> {
+    data: &'a [u8],
+    pos: usize,
+    buffer: u32,
+    bits: u32,
+}
+
+impl CodeReader<'_> {
+    fn next(&mut self, width: u32) -> Result<usize, String> {
+        while self.bits < width {
+            let byte = *self
+                .data
+                .get(self.pos)
+                .ok_or("LZW data ends without an end code")?;
+            self.buffer |= u32::from(byte) << self.bits;
+            self.pos += 1;
+            self.bits += 8;
+        }
+        let code = (self.buffer & ((1 << width) - 1)) as usize;
+        self.buffer >>= width;
+        self.bits -= width;
+        Ok(code)
+    }
+}
+
+/// The decoder's string table and code width. The width grows when the
+/// table fills it, one entry later than the encoder's.
+struct LzwTable {
+    entries: Vec<Vec<u8>>,
+    width: u32,
+}
+
+impl LzwTable {
+    /// The 256 single bytes, then empty entries for the clear and end codes.
+    fn new() -> Self {
+        let entries = (0..=255u8)
             .map(|i| vec![i])
             .chain([Vec::new(), Vec::new()])
-            .collect()
+            .collect();
+        LzwTable { entries, width: 9 }
+    }
+
+    /// The string `code` stands for: a table entry, or for the entry the
+    /// encoder is adding with this very code, `previous` plus its own first
+    /// byte.
+    fn entry(&self, previous: Option<&Vec<u8>>, code: usize) -> Result<Vec<u8>, String> {
+        if let Some(entry) = self.entries.get(code) {
+            return Ok(entry.clone());
+        }
+        match previous {
+            Some(prev) if code == self.entries.len() => {
+                let mut entry = prev.clone();
+                entry.push(prev[0]);
+                Ok(entry)
+            }
+            _ => Err(format!("LZW code {code} is not in the table")),
+        }
+    }
+
+    /// Adds `previous` plus `first` unless the table is full.
+    fn add(&mut self, mut previous: Vec<u8>, first: u8) {
+        if self.entries.len() >= LZW_MAX_ENTRIES {
+            return;
+        }
+        previous.push(first);
+        self.entries.push(previous);
+        if self.entries.len() == 1 << self.width && self.width < 12 {
+            self.width += 1;
+        }
+    }
+}
+
+/// Decodes GIF LZW data with minimum code size 8 into colour indices.
+fn lzw_decode(data: &[u8]) -> Result<Vec<u8>, String> {
+    let mut reader = CodeReader {
+        data,
+        pos: 0,
+        buffer: 0,
+        bits: 0,
     };
-    let mut table = fresh();
-    let (mut width, mut bits, mut buffer, mut pos) = (9u32, 0u32, 0u32, 0usize);
+    let mut table = LzwTable::new();
     let mut previous: Option<Vec<u8>> = None;
     let mut out = Vec::new();
     loop {
-        while bits < width {
-            let byte = *data.get(pos).ok_or("LZW data ends without an end code")?;
-            buffer |= u32::from(byte) << bits;
-            pos += 1;
-            bits += 8;
-        }
-        let code = (buffer & ((1 << width) - 1)) as usize;
-        buffer >>= width;
-        bits -= width;
-        if code == CLEAR {
-            table = fresh();
-            width = 9;
-            previous = None;
-            continue;
-        }
-        if code == END {
-            return Ok(out);
-        }
-        let entry = if code < table.len() {
-            table[code].clone()
-        } else if let (Some(prev), true) = (&previous, code == table.len()) {
-            let mut e = prev.clone();
-            e.push(prev[0]);
-            e
-        } else {
-            return Err(format!("LZW code {code} is not in the table"));
-        };
-        if let Some(prev) = &previous
-            && table.len() < 4096
-        {
-            let mut e = prev.clone();
-            e.push(entry[0]);
-            table.push(e);
-            if table.len() == 1 << width && width < 12 {
-                width += 1;
+        match reader.next(table.width)? {
+            LZW_CLEAR => {
+                table = LzwTable::new();
+                previous = None;
+            }
+            LZW_END => return Ok(out),
+            code => {
+                let entry = table.entry(previous.as_ref(), code)?;
+                if let Some(prev) = previous.take() {
+                    table.add(prev, entry[0]);
+                }
+                out.extend_from_slice(&entry);
+                previous = Some(entry);
             }
         }
-        out.extend_from_slice(&entry);
-        previous = Some(entry);
     }
 }
 
@@ -358,76 +424,110 @@ fn le16(bytes: &[u8]) -> u16 {
     u16::from_le_bytes(bytes[..2].try_into().unwrap())
 }
 
-/// Decodes a GIF89a with a global table of 256 colours and full-canvas
-/// frames without local tables or interlacing, as the binary writes them.
-pub fn decode_gif(data: &[u8]) -> Result<Decoded, String> {
-    if data.len() < 13 + 768 || &data[..6] != b"GIF89a" {
+/// The end of the header and global colour table.
+const GIF_TABLE_END: usize = 13 + 768;
+
+/// A GIF's logical screen size and global colour table.
+struct GifHeader {
+    width: u16,
+    height: u16,
+    table: Vec<[u8; 3]>,
+}
+
+fn gif_header(data: &[u8]) -> Result<GifHeader, String> {
+    if data.len() < GIF_TABLE_END || &data[..6] != b"GIF89a" {
         return Err("not a GIF89a file".into());
     }
-    let (width, height) = (le16(&data[6..]), le16(&data[8..]));
     if data[10] != 0xF7 {
         return Err("expected a global table of 256 colours".into());
     }
-    let table: Vec<[u8; 3]> = data[13..13 + 768]
-        .chunks(3)
-        .map(|c| [c[0], c[1], c[2]])
+    Ok(GifHeader {
+        width: le16(&data[6..]),
+        height: le16(&data[8..]),
+        table: data[13..GIF_TABLE_END]
+            .chunks(3)
+            .map(|c| [c[0], c[1], c[2]])
+            .collect(),
+    })
+}
+
+/// Reads the extension at `pos` (a frame delay or the NETSCAPE2.0 loop
+/// block; others are skipped) and returns the position after it.
+fn gif_extension(data: &[u8], pos: usize, decoded: &mut Decoded) -> Result<usize, String> {
+    let label = *data.get(pos + 1).ok_or("GIF ends inside an extension")?;
+    let (payload, next) = sub_blocks(data, pos + 2)?;
+    match label {
+        0xF9 if payload.len() >= 3 => decoded.delays.push((le16(&payload[1..]), 100)),
+        0xFF if payload.starts_with(b"NETSCAPE2.0") => {
+            decoded.loops = payload.get(11..14) == Some(&[1, 0, 0]);
+        }
+        _ => {}
+    }
+    Ok(next)
+}
+
+/// The image descriptor places the frame at the origin with the canvas
+/// size, without a local table or interlacing.
+fn full_canvas(descriptor: &[u8], header: &GifHeader) -> bool {
+    let geometry = [
+        le16(descriptor),
+        le16(&descriptor[2..]),
+        le16(&descriptor[4..]),
+        le16(&descriptor[6..]),
+    ];
+    geometry == [0, 0, header.width, header.height] && descriptor[8] & 0xC0 == 0
+}
+
+/// Decodes the image at `pos` into packed RGB and returns it with the
+/// position after it.
+fn gif_image(data: &[u8], pos: usize, header: &GifHeader) -> Result<(Vec<u8>, usize), String> {
+    let descriptor = data
+        .get(pos + 1..pos + 11)
+        .ok_or("GIF ends inside an image")?;
+    if !full_canvas(descriptor, header) {
+        return Err("expected full-canvas GIF frames without a local table or interlace".into());
+    }
+    if descriptor[9] != 8 {
+        return Err("expected LZW minimum code size 8".into());
+    }
+    let (packed, next) = sub_blocks(data, pos + 11)?;
+    let indices = lzw_decode(&packed)?;
+    if indices.len() != usize::from(header.width) * usize::from(header.height) {
+        return Err("a GIF frame has the wrong number of pixels".into());
+    }
+    let frame = indices
+        .iter()
+        .flat_map(|&i| header.table[usize::from(i)])
         .collect();
-    let mut pos = 13 + 768;
-    let (mut frames, mut loops, mut delays) = (Vec::new(), false, Vec::new());
+    Ok((frame, next))
+}
+
+/// Decodes a GIF89a with a global table of 256 colours and full-canvas
+/// frames without local tables or interlacing, as the binary writes them.
+pub fn decode_gif(data: &[u8]) -> Result<Decoded, String> {
+    let header = gif_header(data)?;
+    let mut decoded = Decoded {
+        width: u32::from(header.width),
+        height: u32::from(header.height),
+        frames: Vec::new(),
+        loops: false,
+        delays: Vec::new(),
+        table: None,
+    };
+    let mut pos = GIF_TABLE_END;
     loop {
-        match data.get(pos) {
+        pos = match data.get(pos) {
             Some(0x3B) => break,
-            Some(0x21) => {
-                let label = *data.get(pos + 1).ok_or("GIF ends inside an extension")?;
-                let (payload, next) = sub_blocks(data, pos + 2)?;
-                if label == 0xF9 && payload.len() >= 3 {
-                    delays.push((le16(&payload[1..]), 100));
-                } else if label == 0xFF && payload.starts_with(b"NETSCAPE2.0") {
-                    loops = payload.get(11..14) == Some(&[1, 0, 0]);
-                }
-                pos = next;
-            }
+            Some(0x21) => gif_extension(data, pos, &mut decoded)?,
             Some(0x2C) => {
-                let descriptor = data
-                    .get(pos + 1..pos + 11)
-                    .ok_or("GIF ends inside an image")?;
-                let geometry = [
-                    le16(descriptor),
-                    le16(&descriptor[2..]),
-                    le16(&descriptor[4..]),
-                    le16(&descriptor[6..]),
-                ];
-                if geometry != [0, 0, width, height] || descriptor[8] & 0xC0 != 0 {
-                    return Err(
-                        "expected full-canvas GIF frames without a local table or interlace".into(),
-                    );
-                }
-                if descriptor[9] != 8 {
-                    return Err("expected LZW minimum code size 8".into());
-                }
-                let (packed, next) = sub_blocks(data, pos + 11)?;
-                let indices = lzw_decode(&packed)?;
-                if indices.len() != usize::from(width) * usize::from(height) {
-                    return Err("a GIF frame has the wrong number of pixels".into());
-                }
-                frames.push(
-                    indices
-                        .iter()
-                        .flat_map(|&i| table[usize::from(i)])
-                        .collect(),
-                );
-                pos = next;
+                let (frame, next) = gif_image(data, pos, &header)?;
+                decoded.frames.push(frame);
+                next
             }
             Some(other) => return Err(format!("unexpected GIF block {other:#x}")),
             None => return Err("GIF ends without a trailer".into()),
-        }
+        };
     }
-    Ok(Decoded {
-        width: u32::from(width),
-        height: u32::from(height),
-        frames,
-        loops,
-        delays,
-        table: Some(table),
-    })
+    decoded.table = Some(header.table);
+    Ok(decoded)
 }

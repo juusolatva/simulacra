@@ -301,43 +301,61 @@ const PHASE: f64 = 0.37;
 /// layout, but with keys in the map's (alphabetical) order and numbers as
 /// `serde_json` writes them.
 fn write_fixture_json(value: &serde_json::Value) -> String {
-    fn dump(value: &serde_json::Value, indent: usize, out: &mut String) {
-        use serde_json::Value;
-        let pad = " ".repeat(indent);
-        match value {
-            Value::Object(map) => {
-                out.push_str("{\n");
-                for (i, (key, item)) in map.iter().enumerate() {
-                    if i > 0 {
-                        out.push_str(",\n");
-                    }
-                    let _ = write!(out, "{pad} {}: ", serde_json::to_string(key).unwrap());
-                    dump(item, indent + 1, out);
-                }
-                let _ = write!(out, "\n{pad}}}");
-            }
-            Value::Array(items) if items.iter().all(|v| !v.is_object() && !v.is_array()) => {
-                let parts: Vec<String> = items.iter().map(|v| v.to_string()).collect();
-                let _ = write!(out, "[{}]", parts.join(", "));
-            }
-            Value::Array(items) => {
-                out.push_str("[\n");
-                for (i, item) in items.iter().enumerate() {
-                    if i > 0 {
-                        out.push_str(",\n");
-                    }
-                    let _ = write!(out, "{pad} ");
-                    dump(item, indent + 1, out);
-                }
-                let _ = write!(out, "\n{pad}]");
-            }
-            scalar => out.push_str(&scalar.to_string()),
-        }
-    }
     let mut out = String::new();
     dump(value, 0, &mut out);
     out.push('\n');
     out
+}
+
+/// Writes `value` at nesting level `indent`.
+fn dump(value: &serde_json::Value, indent: usize, out: &mut String) {
+    use serde_json::Value;
+    match value {
+        Value::Object(map) => dump_object(map, indent, out),
+        Value::Array(items) if items.iter().all(is_scalar) => dump_scalars(items, out),
+        Value::Array(items) => dump_list(items, indent, out),
+        scalar => out.push_str(&scalar.to_string()),
+    }
+}
+
+fn is_scalar(value: &serde_json::Value) -> bool {
+    !value.is_object() && !value.is_array()
+}
+
+/// Starts every entry after the first on a new line.
+fn separate(index: usize, out: &mut String) {
+    if index > 0 {
+        out.push_str(",\n");
+    }
+}
+
+fn dump_object(map: &serde_json::Map<String, serde_json::Value>, indent: usize, out: &mut String) {
+    let pad = " ".repeat(indent);
+    out.push_str("{\n");
+    for (i, (key, item)) in map.iter().enumerate() {
+        separate(i, out);
+        let _ = write!(out, "{pad} {}: ", serde_json::to_string(key).unwrap());
+        dump(item, indent + 1, out);
+    }
+    let _ = write!(out, "\n{pad}}}");
+}
+
+/// A list holding lists or objects, one entry per line.
+fn dump_list(items: &[serde_json::Value], indent: usize, out: &mut String) {
+    let pad = " ".repeat(indent);
+    out.push_str("[\n");
+    for (i, item) in items.iter().enumerate() {
+        separate(i, out);
+        let _ = write!(out, "{pad} ");
+        dump(item, indent + 1, out);
+    }
+    let _ = write!(out, "\n{pad}]");
+}
+
+/// A list of plain scalars, on one line.
+fn dump_scalars(items: &[serde_json::Value], out: &mut String) {
+    let parts: Vec<String> = items.iter().map(|v| v.to_string()).collect();
+    let _ = write!(out, "[{}]", parts.join(", "));
 }
 
 /// The SHA-256 of `scene` rendered through the checked `render`, if it loads

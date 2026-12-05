@@ -78,6 +78,10 @@ Releases are drafted by `release-binaries.yml` from a `vX.Y.Z` tag; nothing is p
 - **Start from `origin/main`:** several sessions work on this repository in parallel, so run `git fetch` and `gh pr list` before starting and branch from `origin/main`; a local `main` can be several PRs behind.
 - **New crate versions:** pin releases at least two weeks old (check the crates.io release date; pin in `Cargo.lock` with `cargo update -p <crate> --precise <version>` when a newer release is too fresh), and look up unfamiliar transitive crates before committing the lockfile.
 
+## CodeScene
+
+The CodeScene MCP is connected to the CodeScene Cloud project `simulacra` (ID 88710). After changing code, run `code_health_review` on the changed files; if Code Health drops, fix the findings and confirm with `code_health_score`. Before committing, run `pre_commit_code_health_safeguard` and commit only when its quality gate passes. Exact arithmetic comes first: a finding that could only be fixed by changing a shader's or builder's operations stays, and so do Primitive Obsession findings in numeric and byte-level code.
+
 ## SonarQube and CodeQL triage notes
 
 Project key: `juusolatva_abstract-art` (the project's former name).
