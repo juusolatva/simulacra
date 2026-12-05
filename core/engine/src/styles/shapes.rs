@@ -40,24 +40,37 @@ impl Style for Circuit {
         let halo = (small * 0.04).max(2.0);
         let pad = (small * 0.018).max(1.5);
         shade(width, height, palette, |x, y| {
-            let (x, y) = (x as f64, y as f64);
+            let at = (x as f64, y as f64);
             let mut v = 0.0;
-            for (nodes, segments) in &self.traces {
-                let d = segments
-                    .iter()
-                    .map(|&(p1, p2)| seg_hit(x, y, p1, p2))
-                    .fold(f64::INFINITY, |best, d| if d < best { d } else { best });
-                v += gaussian(d, core) + 0.3 * gaussian(d, halo);
-                for &(px, py) in nodes {
-                    let dn = py_hypot(x - px, y - py);
-                    if dn < pad * 2.5 {
-                        v += 1.5 * gaussian(dn, pad);
-                    }
-                }
+            for trace in &self.traces {
+                v = trace_value(v, at, trace, [core, halo, pad]);
             }
             1.0 - (-1.2 * v).m_exp()
         })
     }
+}
+
+/// `v` plus one trace's light at `(x, y)`: the core and halo of its nearest
+/// segment, then each pad within `2.5 * pad`, in that order. The array holds
+/// the core, halo and pad widths.
+fn trace_value(
+    mut v: f64,
+    (x, y): Point,
+    (nodes, segments): &(Vec<Point>, Vec<Segment>),
+    [core, halo, pad]: [f64; 3],
+) -> f64 {
+    let d = segments
+        .iter()
+        .map(|&(p1, p2)| seg_hit(x, y, p1, p2))
+        .fold(f64::INFINITY, |best, d| if d < best { d } else { best });
+    v += gaussian(d, core) + 0.3 * gaussian(d, halo);
+    for &(px, py) in nodes {
+        let dn = py_hypot(x - px, y - py);
+        if dn < pad * 2.5 {
+            v += 1.5 * gaussian(dn, pad);
+        }
+    }
+    v
 }
 
 #[cfg_attr(feature = "serde", derive(serde::Deserialize, serde::Serialize))]
@@ -111,23 +124,34 @@ impl Style for Shard {
         let (width, height, _, palette) = target.parts();
         let norm = self.shards.len() as f64 * 2.2;
         shade(width, height, palette, |x, y| {
-            let (x, y) = (x as f64, y as f64);
+            let at = (x as f64, y as f64);
             let mut v = 0.0;
-            for (r, poly, cracks) in &self.shards {
-                let sigma = (r * 0.9).max(1.0);
-                let halo = gaussian(poly_min_dist(x, y, poly), sigma);
-                v += halo * (if point_in_poly(x, y, poly) { 1.95 } else { 1.4 });
-                let crack_reach = (r * 0.12).max(2.0);
-                for &(p1, p2) in cracks {
-                    let d = seg_hit(x, y, p1, p2);
-                    if d < crack_reach {
-                        v += 0.9 * gaussian(d, sigma);
-                    }
-                }
+            for shard in &self.shards {
+                v = shard_value(v, at, shard);
             }
             unit(v / norm)
         })
     }
+}
+
+/// `v` plus one shard's light at `(x, y)`: its halo, brighter inside the
+/// polygon, then each crack within reach, in that order.
+fn shard_value(
+    mut v: f64,
+    (x, y): Point,
+    &(r, ref poly, ref cracks): &(f64, Vec<Point>, Vec<Segment>),
+) -> f64 {
+    let sigma = (r * 0.9).max(1.0);
+    let halo = gaussian(poly_min_dist(x, y, poly), sigma);
+    v += halo * (if point_in_poly(x, y, poly) { 1.95 } else { 1.4 });
+    let crack_reach = (r * 0.12).max(2.0);
+    for &(p1, p2) in cracks {
+        let d = seg_hit(x, y, p1, p2);
+        if d < crack_reach {
+            v += 0.9 * gaussian(d, sigma);
+        }
+    }
+    v
 }
 
 #[cfg_attr(feature = "serde", derive(serde::Deserialize, serde::Serialize))]
@@ -149,22 +173,33 @@ impl Style for Prism {
     fn render(&self, target: RenderTarget<'_>) -> Vec<u8> {
         let (width, height, _, palette) = target.parts();
         shade(width, height, palette, |x, y| {
-            let (x, y) = (x as f64, y as f64);
+            let at = (x as f64, y as f64);
             let mut v = 0.0;
-            for (gx, gy, r, glow, layers) in &self.gems {
-                if (x - gx).abs() > *r || (y - gy).abs() > *r {
-                    continue;
-                }
-                for (poly, ridge, gain) in layers {
-                    if point_in_poly(x, y, poly) {
-                        let d = poly_min_dist(x, y, poly);
-                        v += glow * (0.25 * gain + gaussian(d, *ridge));
-                    }
-                }
+            for gem in &self.gems {
+                v = gem_value(v, at, gem);
             }
             1.0 - (-1.1 * v).m_exp()
         })
     }
+}
+
+/// `v` plus one gem's light at `(x, y)`: each layer whose polygon holds the
+/// point, in layer order; `v` unchanged outside the gem's box.
+fn gem_value(
+    mut v: f64,
+    (x, y): Point,
+    &(gx, gy, r, glow, ref layers): &(f64, f64, f64, f64, Vec<PrismLayer>),
+) -> f64 {
+    if (x - gx).abs() > r || (y - gy).abs() > r {
+        return v;
+    }
+    for &(ref poly, ridge, gain) in layers {
+        if point_in_poly(x, y, poly) {
+            let d = poly_min_dist(x, y, poly);
+            v += glow * (0.25 * gain + gaussian(d, ridge));
+        }
+    }
+    v
 }
 
 #[cfg_attr(feature = "serde", derive(serde::Deserialize, serde::Serialize))]
@@ -201,12 +236,7 @@ impl Style for Mandala {
                 let d = r - radius * (1.0 + wob * (noise - 0.5));
                 v += (-(d * d) / (2.0 * (size * size))).m_exp() * 1.6;
             }
-            for &(r0, r1, phase) in &self.spokes {
-                let dang = (theta - phase).m_sin().m_atan2((theta - phase).m_cos());
-                if r0 <= r && r <= r1 && dang.abs() < 0.06 {
-                    v += 0.9;
-                }
-            }
+            v = self.spokes_value(v, r, theta);
             for &(gx, gy, size) in &self.glyphs {
                 let d = py_hypot(x - gx, y - gy);
                 if d < size * 0.9 {
@@ -216,6 +246,26 @@ impl Style for Mandala {
             1.0 - (-0.7 * v).m_exp()
         })
     }
+}
+
+impl Mandala {
+    /// `v` plus 0.9 for each spoke the point at radius `r` and angle `theta`
+    /// lies on, in spoke order.
+    fn spokes_value(&self, mut v: f64, r: f64, theta: f64) -> f64 {
+        for &(r0, r1, phase) in &self.spokes {
+            let dang = (theta - phase).m_sin().m_atan2((theta - phase).m_cos());
+            if on_spoke(r, (r0, r1), dang) {
+                v += 0.9;
+            }
+        }
+        v
+    }
+}
+
+/// Whether radius `r` lies in `r0..=r1` and the angle offset `dang` within
+/// the spoke's half-width, 0.06 radians.
+fn on_spoke(r: f64, (r0, r1): (f64, f64), dang: f64) -> bool {
+    (r0..=r1).contains(&r) && dang.abs() < 0.06
 }
 
 impl BuildScene for Geo {
@@ -381,11 +431,10 @@ impl BuildScene for Shard {
 /// circling small orbits, joined by right-angled legs.
 fn make_trace(
     rng: &mut PyRandom,
-    width: usize,
-    height: usize,
-    phase: f64,
+    params: &SceneParams<'_>,
     first_pad: usize,
 ) -> (Vec<Point>, Vec<Segment>) {
+    let (width, height, phase) = (params.width, params.height, params.phase);
     let (w, h) = (width as f64, height as f64);
     let mut nodes = vec![(
         rng.uniform(w * 0.08, w * 0.92),
@@ -425,15 +474,7 @@ impl BuildScene for Circuit {
         let mut rng = PyRandom::new(params.seed);
         let count = rng.randint(3, 6) as usize;
         let traces = (0..count)
-            .map(|index| {
-                make_trace(
-                    &mut rng,
-                    params.width,
-                    params.height,
-                    params.phase,
-                    index * 8,
-                )
-            })
+            .map(|index| make_trace(&mut rng, params, index * 8))
             .collect();
         Self { traces }
     }
