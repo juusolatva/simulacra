@@ -39,7 +39,7 @@ impl Shot {
     fn rgb(self, style: &str, palette: &Palette) -> Vec<u8> {
         let Shot { w, h, seed, phase } = self;
         let scene = build_scene(style, w, h, seed, palette, phase).expect(style);
-        render(&*scene, &RenderTarget::new(w, h, seed32(seed), palette))
+        render(&*scene, RenderTarget::new(w, h, seed32(seed), palette))
             .unwrap_or_else(|err| panic!("{style} at {w}x{h}: {err}"))
     }
 }

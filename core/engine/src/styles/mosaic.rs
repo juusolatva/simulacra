@@ -59,13 +59,8 @@ impl Style for Mosaic {
         Ok(canvas.pixels() + tiles as f64)
     }
 
-    fn render(&self, target: &RenderTarget<'_>) -> Vec<u8> {
-        let RenderTarget {
-            width,
-            height,
-            palette,
-            ..
-        } = *target;
+    fn render(&self, target: RenderTarget<'_>) -> Vec<u8> {
+        let (width, height, _, palette) = target.parts();
         let colors: Vec<[u8; 3]> = self.values.iter().map(|&t| palette.color(t)).collect();
         let grout = palette.color(0.0);
         let xs = axis(width, self.tile, self.cols, self.grout);

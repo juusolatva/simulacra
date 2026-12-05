@@ -178,7 +178,7 @@ mod tests {
                     let scene = build_scene(style, width, height, -5, &palette, phase).unwrap();
                     crate::render(
                         scene.as_ref(),
-                        &RenderTarget::new(width, height, 7, &palette),
+                        RenderTarget::new(width, height, 7, &palette),
                     )
                     .unwrap_or_else(|err| panic!("{style} {width}x{height} {phase}: {err}"));
                 }
@@ -197,8 +197,8 @@ mod tests {
             let scene = crate::scene_from_json(style, &json).unwrap();
             let direct = build_scene(style, 30, 20, 11, &palette, 0.4).unwrap();
             assert_eq!(
-                scene.render(&RenderTarget::new(30, 20, 11, &palette)),
-                direct.render(&RenderTarget::new(30, 20, 11, &palette)),
+                scene.render(RenderTarget::new(30, 20, 11, &palette)),
+                direct.render(RenderTarget::new(30, 20, 11, &palette)),
                 "{style}"
             );
         }

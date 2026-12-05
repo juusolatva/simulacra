@@ -375,7 +375,7 @@ impl Frame<'_> {
         .ok_or_else(|| format!("no scene builder for {}", self.style))?;
         render(
             scene.as_ref(),
-            &RenderTarget::new(self.width, self.height, seed32(seed), self.palette),
+            RenderTarget::new(self.width, self.height, seed32(seed), self.palette),
         )
         .map_err(|err| err.to_string())
     }

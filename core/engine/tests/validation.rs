@@ -372,7 +372,7 @@ fn huge_derived_coordinates_render() {
     let loaded = scene_from_json("blackhole", &scene.to_string()).expect("loads");
     let rgb = render(
         loaded.as_ref(),
-        &RenderTarget::new(1, 1, 3, &fixture.palette),
+        RenderTarget::new(1, 1, 3, &fixture.palette),
     )
     .expect("valid scene");
     assert_eq!(rgb.len(), 3);
@@ -387,7 +387,7 @@ fn render_returns_the_scene_error() {
     let loaded = scene_from_json("constellations", &scene.to_string()).expect("loads");
     let result = render(
         loaded.as_ref(),
-        &RenderTarget::new(fixture.width, fixture.height, 3, &fixture.palette),
+        RenderTarget::new(fixture.width, fixture.height, 3, &fixture.palette),
     );
     let Err(RenderError::Scene(err)) = result else {
         panic!(

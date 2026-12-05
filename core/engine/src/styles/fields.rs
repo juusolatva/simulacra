@@ -61,13 +61,8 @@ impl Style for Blobs {
         Ok(canvas.per_pixel(0.0))
     }
 
-    fn render(&self, target: &RenderTarget<'_>) -> Vec<u8> {
-        let RenderTarget {
-            width,
-            height,
-            seed,
-            palette,
-        } = *target;
+    fn render(&self, target: RenderTarget<'_>) -> Vec<u8> {
+        let (width, height, seed, palette) = target.parts();
         let k = 40.0 / width.max(height) as f64;
         shade(width, height, palette, |x, y| {
             contrast(
@@ -121,13 +116,8 @@ impl Style for Waves {
         Ok(canvas.per_pixel(self.layers.len() as f64))
     }
 
-    fn render(&self, target: &RenderTarget<'_>) -> Vec<u8> {
-        let RenderTarget {
-            width,
-            height,
-            seed,
-            palette,
-        } = *target;
+    fn render(&self, target: RenderTarget<'_>) -> Vec<u8> {
+        let (width, height, seed, palette) = target.parts();
         let size = width.max(height) as f64;
         shade(width, height, palette, |x, y| {
             let (x, y) = (x as f64, y as f64);
@@ -177,13 +167,8 @@ impl Style for Plasma {
         Ok(canvas.per_pixel(self.layers.len() as f64))
     }
 
-    fn render(&self, target: &RenderTarget<'_>) -> Vec<u8> {
-        let RenderTarget {
-            width,
-            height,
-            seed,
-            palette,
-        } = *target;
+    fn render(&self, target: RenderTarget<'_>) -> Vec<u8> {
+        let (width, height, seed, palette) = target.parts();
         shade(width, height, palette, |x, y| {
             let (x, y) = (x as f64, y as f64);
             let mut v = 0.0;
@@ -227,13 +212,8 @@ impl Style for Interference {
         Ok(canvas.per_pixel(self.layers.len() as f64))
     }
 
-    fn render(&self, target: &RenderTarget<'_>) -> Vec<u8> {
-        let RenderTarget {
-            width,
-            height,
-            seed,
-            palette,
-        } = *target;
+    fn render(&self, target: RenderTarget<'_>) -> Vec<u8> {
+        let (width, height, seed, palette) = target.parts();
         shade(width, height, palette, |x, y| {
             let (x, y) = (x as f64, y as f64);
             let mut v = 0.0;
@@ -269,13 +249,8 @@ impl Style for Kaleidoscope {
         Ok(canvas.per_pixel(0.0))
     }
 
-    fn render(&self, target: &RenderTarget<'_>) -> Vec<u8> {
-        let RenderTarget {
-            width,
-            height,
-            seed,
-            palette,
-        } = *target;
+    fn render(&self, target: RenderTarget<'_>) -> Vec<u8> {
+        let (width, height, seed, palette) = target.parts();
         let (cx, cy) = center(width, height);
         let scale = (width.min(height) as f64 / 2.0).max(1.0);
         let folds = self.folds as f64;
@@ -323,13 +298,8 @@ impl Style for Pinwheel {
         Ok(canvas.per_pixel(0.0))
     }
 
-    fn render(&self, target: &RenderTarget<'_>) -> Vec<u8> {
-        let RenderTarget {
-            width,
-            height,
-            seed,
-            palette,
-        } = *target;
+    fn render(&self, target: RenderTarget<'_>) -> Vec<u8> {
+        let (width, height, seed, palette) = target.parts();
         let (half_w, half_h) = (width as f64 / 2.0, height as f64 / 2.0);
         let max_r = (half_w * half_w + half_h * half_h).sqrt() * 1.05;
         let arms = self.n_arms as f64;
@@ -393,13 +363,8 @@ impl Style for Galaxy {
         Ok(canvas.per_pixel(self.arms.len() as f64))
     }
 
-    fn render(&self, target: &RenderTarget<'_>) -> Vec<u8> {
-        let RenderTarget {
-            width,
-            height,
-            seed,
-            palette,
-        } = *target;
+    fn render(&self, target: RenderTarget<'_>) -> Vec<u8> {
+        let (width, height, seed, palette) = target.parts();
         let (cx, cy) = center(width, height);
         let max_r = py_hypot(cx, cy).max(1.0);
         shade(width, height, palette, |x, y| {
@@ -456,13 +421,8 @@ impl Style for Bloom {
         Ok(canvas.per_pixel(self.blooms.len() as f64))
     }
 
-    fn render(&self, target: &RenderTarget<'_>) -> Vec<u8> {
-        let RenderTarget {
-            width,
-            height,
-            seed,
-            palette,
-        } = *target;
+    fn render(&self, target: RenderTarget<'_>) -> Vec<u8> {
+        let (width, height, seed, palette) = target.parts();
         shade(width, height, palette, |x, y| {
             let (x, y) = (x as f64, y as f64);
             let mut v = 0.0;
@@ -525,13 +485,8 @@ impl Style for Nebula {
         Ok(canvas.per_pixel(self.clouds.len() as f64 + self.stars.len() as f64))
     }
 
-    fn render(&self, target: &RenderTarget<'_>) -> Vec<u8> {
-        let RenderTarget {
-            width,
-            height,
-            seed,
-            palette,
-        } = *target;
+    fn render(&self, target: RenderTarget<'_>) -> Vec<u8> {
+        let (width, height, seed, palette) = target.parts();
         let noise_k = 24.0 / width.max(height) as f64;
         shade(width, height, palette, |x, y| {
             let (x, y) = (x as f64, y as f64);
@@ -603,13 +558,8 @@ impl Style for Orbits {
         Ok(canvas.per_pixel((self.stars.len() + self.rings.len()) as f64))
     }
 
-    fn render(&self, target: &RenderTarget<'_>) -> Vec<u8> {
-        let RenderTarget {
-            width,
-            height,
-            seed,
-            palette,
-        } = *target;
+    fn render(&self, target: RenderTarget<'_>) -> Vec<u8> {
+        let (width, height, seed, palette) = target.parts();
         let (cx, cy) = (width as f64 / 2.0, height as f64 / 2.0);
         shade_rgb(width, height, |x, y| {
             let (x, y) = (x as f64, y as f64);
@@ -648,13 +598,8 @@ impl Style for Cosmic {
         Ok(canvas.per_pixel(self.stars.len() as f64))
     }
 
-    fn render(&self, target: &RenderTarget<'_>) -> Vec<u8> {
-        let RenderTarget {
-            width,
-            height,
-            palette,
-            ..
-        } = *target;
+    fn render(&self, target: RenderTarget<'_>) -> Vec<u8> {
+        let (width, height, _, palette) = target.parts();
         let small = small_side(width, height);
         let (ox, oy) = (width as f64 / 2.0, height as f64 / 2.0);
         let glow_sigma = small * 0.55;
@@ -720,13 +665,8 @@ impl Style for Rings {
         Ok(canvas.per_pixel(self.rings.len() as f64))
     }
 
-    fn render(&self, target: &RenderTarget<'_>) -> Vec<u8> {
-        let RenderTarget {
-            width,
-            height,
-            palette,
-            ..
-        } = *target;
+    fn render(&self, target: RenderTarget<'_>) -> Vec<u8> {
+        let (width, height, _, palette) = target.parts();
         let (cx, cy) = center(width, height);
         shade(width, height, palette, |x, y| {
             let (dx, dy) = (x as f64 - cx, y as f64 - cy);
@@ -766,13 +706,8 @@ impl Style for Starburst {
         Ok(canvas.per_pixel(0.0))
     }
 
-    fn render(&self, target: &RenderTarget<'_>) -> Vec<u8> {
-        let RenderTarget {
-            width,
-            height,
-            palette,
-            ..
-        } = *target;
+    fn render(&self, target: RenderTarget<'_>) -> Vec<u8> {
+        let (width, height, _, palette) = target.parts();
         let (cx, cy) = center(width, height);
         let scale = (width.min(height) as f64 / 2.0).max(1.0);
         shade(width, height, palette, |x, y| {
@@ -816,13 +751,8 @@ impl Style for Spiral {
         Ok(canvas.per_pixel(self.arms.len() as f64))
     }
 
-    fn render(&self, target: &RenderTarget<'_>) -> Vec<u8> {
-        let RenderTarget {
-            width,
-            height,
-            palette,
-            ..
-        } = *target;
+    fn render(&self, target: RenderTarget<'_>) -> Vec<u8> {
+        let (width, height, _, palette) = target.parts();
         let (cx, cy) = center(width, height);
         let max_r = py_hypot(cx, cy).max(1.0);
         shade(width, height, palette, |x, y| {
@@ -869,13 +799,8 @@ impl Style for Petals {
         Ok(canvas.per_pixel(0.0))
     }
 
-    fn render(&self, target: &RenderTarget<'_>) -> Vec<u8> {
-        let RenderTarget {
-            width,
-            height,
-            palette,
-            ..
-        } = *target;
+    fn render(&self, target: RenderTarget<'_>) -> Vec<u8> {
+        let (width, height, _, palette) = target.parts();
         let (cx, cy) = center(width, height);
         let scale = (width.min(height) as f64 / 2.0).max(1.0);
         shade(width, height, palette, |x, y| {
@@ -924,13 +849,8 @@ impl Style for Aurora {
         Ok(canvas.per_pixel(self.ribbons.len() as f64))
     }
 
-    fn render(&self, target: &RenderTarget<'_>) -> Vec<u8> {
-        let RenderTarget {
-            width,
-            height,
-            palette,
-            ..
-        } = *target;
+    fn render(&self, target: RenderTarget<'_>) -> Vec<u8> {
+        let (width, height, _, palette) = target.parts();
         shade(width, height, palette, |x, y| {
             let (x, y) = (x as f64, y as f64);
             let mut v = 0.0;
@@ -977,13 +897,8 @@ impl Style for Gems {
         Ok(canvas.per_pixel(self.gems.len() as f64))
     }
 
-    fn render(&self, target: &RenderTarget<'_>) -> Vec<u8> {
-        let RenderTarget {
-            width,
-            height,
-            palette,
-            ..
-        } = *target;
+    fn render(&self, target: RenderTarget<'_>) -> Vec<u8> {
+        let (width, height, _, palette) = target.parts();
         shade(width, height, palette, |x, y| {
             let (x, y) = (x as f64, y as f64);
             // The last gem covering the pixel wins; none leaves the first stop (t = 0).
@@ -1043,13 +958,8 @@ impl Style for Cosmos {
         Ok(canvas.per_pixel(self.centers.len() as f64))
     }
 
-    fn render(&self, target: &RenderTarget<'_>) -> Vec<u8> {
-        let RenderTarget {
-            width,
-            height,
-            palette,
-            ..
-        } = *target;
+    fn render(&self, target: RenderTarget<'_>) -> Vec<u8> {
+        let (width, height, _, palette) = target.parts();
         shade(width, height, palette, |x, y| {
             let (x, y) = (x as f64, y as f64);
             let mut v = 0.0;
@@ -1111,13 +1021,8 @@ impl Style for Mandelbrot {
         Ok(canvas.per_pixel(f64::from(self.iterations)))
     }
 
-    fn render(&self, target: &RenderTarget<'_>) -> Vec<u8> {
-        let RenderTarget {
-            width,
-            height,
-            palette,
-            ..
-        } = *target;
+    fn render(&self, target: RenderTarget<'_>) -> Vec<u8> {
+        let (width, height, _, palette) = target.parts();
         let scale = self.scale;
         let (center_x, center_y) = self.center;
         let max_iter = self.iterations;
@@ -1181,13 +1086,8 @@ impl Style for Horizon {
         Ok(canvas.per_pixel(2.0 * self.layers.len() as f64))
     }
 
-    fn render(&self, target: &RenderTarget<'_>) -> Vec<u8> {
-        let RenderTarget {
-            width,
-            height,
-            seed,
-            palette,
-        } = *target;
+    fn render(&self, target: RenderTarget<'_>) -> Vec<u8> {
+        let (width, height, seed, palette) = target.parts();
         let h = height as f64;
         let span = (width as f64 - 1.0).max(1.0);
         let ridges: Vec<(Vec<f64>, [u8; 3])> = self
@@ -1257,13 +1157,8 @@ impl Style for Voronoi {
         Ok(canvas.per_pixel(self.sites.len() as f64))
     }
 
-    fn render(&self, target: &RenderTarget<'_>) -> Vec<u8> {
-        let RenderTarget {
-            width,
-            height,
-            palette,
-            ..
-        } = *target;
+    fn render(&self, target: RenderTarget<'_>) -> Vec<u8> {
+        let (width, height, _, palette) = target.parts();
         let scale = (width.min(height) as f64).max(1.0);
         shade(width, height, palette, |x, y| {
             let (x, y) = (x as f64, y as f64);
@@ -1318,13 +1213,8 @@ impl Style for Crystal {
         Ok(canvas.per_pixel(1.0))
     }
 
-    fn render(&self, target: &RenderTarget<'_>) -> Vec<u8> {
-        let RenderTarget {
-            width,
-            height,
-            seed,
-            palette,
-        } = *target;
+    fn render(&self, target: RenderTarget<'_>) -> Vec<u8> {
+        let (width, height, seed, palette) = target.parts();
         let k = 28.0 / width.max(height) as f64;
         let relief = 14.0 / k;
         let tilt_step = PI / 10.0;
@@ -1390,13 +1280,8 @@ impl Style for Cymatics {
         Ok(canvas.per_pixel(self.modes.len() as f64))
     }
 
-    fn render(&self, target: &RenderTarget<'_>) -> Vec<u8> {
-        let RenderTarget {
-            width,
-            height,
-            palette,
-            ..
-        } = *target;
+    fn render(&self, target: RenderTarget<'_>) -> Vec<u8> {
+        let (width, height, _, palette) = target.parts();
         let (cx, cy) = center(width, height);
         let scale = (width.min(height) as f64 / 2.0).max(1.0);
         shade(width, height, palette, |x, y| {
@@ -1466,13 +1351,8 @@ impl Style for Optics {
         Ok(canvas.per_pixel(self.waves.len() as f64 + self.flares.len() as f64))
     }
 
-    fn render(&self, target: &RenderTarget<'_>) -> Vec<u8> {
-        let RenderTarget {
-            width,
-            height,
-            palette,
-            ..
-        } = *target;
+    fn render(&self, target: RenderTarget<'_>) -> Vec<u8> {
+        let (width, height, _, palette) = target.parts();
         let (cx, cy) = center(width, height);
         let scale = (width.min(height) as f64 / 2.0).max(1.0);
         let (fkx, fky, ffreq, fphase) = self.film;
@@ -1563,13 +1443,8 @@ impl Style for Contour {
         Ok(canvas.per_pixel(2.0))
     }
 
-    fn render(&self, target: &RenderTarget<'_>) -> Vec<u8> {
-        let RenderTarget {
-            width,
-            height,
-            seed,
-            palette,
-        } = *target;
+    fn render(&self, target: RenderTarget<'_>) -> Vec<u8> {
+        let (width, height, seed, palette) = target.parts();
         let k = 24.0 / width.max(height) as f64;
         let terrain = |x: f64, y: f64| contrast(fbm_loop(x * k, y * k, seed, 5, self.phase), 2.0);
         let half_base = (0.0015 * width.min(height) as f64).max(0.75);
@@ -1618,13 +1493,8 @@ impl Style for Opart {
         Ok(canvas.per_pixel(self.bulges.len() as f64))
     }
 
-    fn render(&self, target: &RenderTarget<'_>) -> Vec<u8> {
-        let RenderTarget {
-            width,
-            height,
-            palette,
-            ..
-        } = *target;
+    fn render(&self, target: RenderTarget<'_>) -> Vec<u8> {
+        let (width, height, _, palette) = target.parts();
         let (cx, cy) = center(width, height);
         let scale = (width.min(height) as f64 / 2.0).max(1.0);
         shade(width, height, palette, |x, y| {
@@ -1774,13 +1644,8 @@ impl Style for Marbling {
         Ok(canvas.per_pixel(self.ops.len() as f64))
     }
 
-    fn render(&self, target: &RenderTarget<'_>) -> Vec<u8> {
-        let RenderTarget {
-            width,
-            height,
-            palette,
-            ..
-        } = *target;
+    fn render(&self, target: RenderTarget<'_>) -> Vec<u8> {
+        let (width, height, _, palette) = target.parts();
         let (cx, cy) = center(width, height);
         let scale = (width.min(height) as f64 / 2.0).max(1.0);
         shade(width, height, palette, |x, y| {

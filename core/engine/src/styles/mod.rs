@@ -41,6 +41,13 @@ impl<'a> RenderTarget<'a> {
             palette,
         }
     }
+
+    /// `(width, height, seed, palette)`, for an implementation to unpack in
+    /// one line.
+    #[must_use]
+    pub fn parts(self) -> (usize, usize, u32, &'a Palette) {
+        (self.width, self.height, self.seed, self.palette)
+    }
 }
 
 /// A style's scene, ready to shade.
@@ -49,7 +56,7 @@ pub trait Style: Send + Sync {
     /// or run for a very long time. [`render`](crate::render) validates the
     /// scene first; call this directly only on a scene that passed
     /// [`validate`](Self::validate) for the same canvas and palette.
-    fn render(&self, target: &RenderTarget<'_>) -> Vec<u8>;
+    fn render(&self, target: RenderTarget<'_>) -> Vec<u8>;
 
     /// Checks the scene against the canvas and palette (see
     /// [`validate`](crate::validate)) and estimates the work rendering it

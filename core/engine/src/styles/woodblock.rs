@@ -76,13 +76,8 @@ impl Style for Woodblock {
         Ok(canvas.per_pixel(self.layers.len() as f64))
     }
 
-    fn render(&self, target: &RenderTarget<'_>) -> Vec<u8> {
-        let RenderTarget {
-            width,
-            height,
-            palette,
-            ..
-        } = *target;
+    fn render(&self, target: RenderTarget<'_>) -> Vec<u8> {
+        let (width, height, _, palette) = target.parts();
         let mut rgb = vec![0u8; width * height * 3];
         rgb.par_chunks_mut(width * 3)
             .enumerate()

@@ -106,13 +106,8 @@ impl Style for Lunar {
         Ok(canvas.per_pixel(self.craters.len() as f64 * samples))
     }
 
-    fn render(&self, target: &RenderTarget<'_>) -> Vec<u8> {
-        let RenderTarget {
-            width,
-            height,
-            seed,
-            palette,
-        } = *target;
+    fn render(&self, target: RenderTarget<'_>) -> Vec<u8> {
+        let (width, height, seed, palette) = target.parts();
         let light = self.light;
         shade(width, height, palette, |x, y| {
             let (u, v) = view(x, y, width, height);
@@ -182,13 +177,8 @@ impl Style for Asteroids {
         Ok(canvas.per_pixel((self.rocks.len() + self.stars.len()) as f64))
     }
 
-    fn render(&self, target: &RenderTarget<'_>) -> Vec<u8> {
-        let RenderTarget {
-            width,
-            height,
-            seed,
-            palette,
-        } = *target;
+    fn render(&self, target: RenderTarget<'_>) -> Vec<u8> {
+        let (width, height, seed, palette) = target.parts();
         shade(width, height, palette, |x, y| {
             let (u, v) = view(x, y, width, height);
             for rock in &self.rocks {
@@ -257,13 +247,8 @@ impl Style for Blackhole {
         Ok(canvas.per_pixel(self.stars.len() as f64))
     }
 
-    fn render(&self, target: &RenderTarget<'_>) -> Vec<u8> {
-        let RenderTarget {
-            width,
-            height,
-            seed,
-            palette,
-        } = *target;
+    fn render(&self, target: RenderTarget<'_>) -> Vec<u8> {
+        let (width, height, seed, palette) = target.parts();
         let (cos_r, sin_r) = self.roll;
         shade(width, height, palette, |x, y| {
             let (u, v) = view(x, y, width, height);
@@ -310,13 +295,8 @@ impl Style for Supernova {
         Ok(canvas.per_pixel(self.stars.len() as f64))
     }
 
-    fn render(&self, target: &RenderTarget<'_>) -> Vec<u8> {
-        let RenderTarget {
-            width,
-            height,
-            seed,
-            palette,
-        } = *target;
+    fn render(&self, target: RenderTarget<'_>) -> Vec<u8> {
+        let (width, height, seed, palette) = target.parts();
         let radius = self.radius;
         shade(width, height, palette, |x, y| {
             let (u, v) = view(x, y, width, height);

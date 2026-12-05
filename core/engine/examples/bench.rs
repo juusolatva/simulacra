@@ -139,7 +139,7 @@ fn main() -> ExitCode {
             let built = Instant::now();
             let rgb = render(
                 scene.as_ref(),
-                &RenderTarget::new(w, h, seed32(options.seed), &palette),
+                RenderTarget::new(w, h, seed32(options.seed), &palette),
             );
             let shaded = Instant::now();
             if let Err(err) = rgb {

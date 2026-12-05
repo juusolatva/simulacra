@@ -83,13 +83,8 @@ impl From<SceneError> for RenderError {
 ///
 /// [`RenderError`] if the canvas is empty or too large to address, or the
 /// scene is invalid for it.
-pub fn render(scene: &dyn Style, target: &RenderTarget<'_>) -> Result<Vec<u8>, RenderError> {
-    let RenderTarget {
-        width,
-        height,
-        palette,
-        ..
-    } = *target;
+pub fn render(scene: &dyn Style, target: RenderTarget<'_>) -> Result<Vec<u8>, RenderError> {
+    let (width, height, _, palette) = target.parts();
     if width == 0 || height == 0 {
         return Err(RenderError::EmptyCanvas { width, height });
     }
@@ -241,12 +236,12 @@ mod tests {
         let palette = super::Palette::new(vec![(0, 0, 0), (255, 255, 255)]).unwrap();
         let scene = build_scene("blobs", 4, 3, 1, &palette, 0.0).unwrap();
         assert_eq!(
-            render(scene.as_ref(), &RenderTarget::new(4, 3, 1, &palette))
+            render(scene.as_ref(), RenderTarget::new(4, 3, 1, &palette))
                 .unwrap()
                 .len(),
             36
         );
-        let empty = render(scene.as_ref(), &RenderTarget::new(0, 3, 1, &palette));
+        let empty = render(scene.as_ref(), RenderTarget::new(0, 3, 1, &palette));
         assert_eq!(
             empty,
             Err(RenderError::EmptyCanvas {
@@ -256,7 +251,7 @@ mod tests {
         );
         let huge = render(
             scene.as_ref(),
-            &RenderTarget::new(usize::MAX, 2, 1, &palette),
+            RenderTarget::new(usize::MAX, 2, 1, &palette),
         );
         assert_eq!(
             huge,
@@ -267,7 +262,7 @@ mod tests {
         );
         // Fits in a usize but not in an allocation (above isize::MAX bytes).
         let width = isize::MAX as usize / 3 + 1;
-        let unallocatable = render(scene.as_ref(), &RenderTarget::new(width, 1, 1, &palette));
+        let unallocatable = render(scene.as_ref(), RenderTarget::new(width, 1, 1, &palette));
         assert_eq!(
             unallocatable,
             Err(RenderError::TooLarge { width, height: 1 })
@@ -290,7 +285,7 @@ mod tests {
         let palette = super::Palette::new(vec![(0, 0, 0), (255, 255, 255)]).unwrap();
         let rgb = scene
             .expect("drift scene")
-            .render(&super::RenderTarget::new(4, 3, 7, &palette));
+            .render(super::RenderTarget::new(4, 3, 7, &palette));
         assert_eq!(rgb.len(), 4 * 3 * 3);
         let err = super::scene_from_json("nosuchstyle", "{}")
             .err()

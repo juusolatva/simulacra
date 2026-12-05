@@ -26,13 +26,8 @@ impl super::Style for Drift {
         Ok(canvas.per_pixel(0.0))
     }
 
-    fn render(&self, target: &RenderTarget<'_>) -> Vec<u8> {
-        let RenderTarget {
-            width,
-            height,
-            seed,
-            palette,
-        } = *target;
+    fn render(&self, target: RenderTarget<'_>) -> Vec<u8> {
+        let (width, height, seed, palette) = target.parts();
         // Noise coordinates scale with the canvas so the composition is size-independent.
         let k = 32.0 / width.max(height) as f64;
         shade(width, height, palette, |x, y| {

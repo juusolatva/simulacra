@@ -110,13 +110,8 @@ impl Style for Quasar {
         Ok(canvas.per_pixel(self.orbits.len() as f64))
     }
 
-    fn render(&self, target: &RenderTarget<'_>) -> Vec<u8> {
-        let RenderTarget {
-            width,
-            height,
-            seed,
-            palette,
-        } = *target;
+    fn render(&self, target: RenderTarget<'_>) -> Vec<u8> {
+        let (width, height, seed, palette) = target.parts();
         shade(width, height, palette, |x, y| self.value(x, y, seed))
     }
 }
