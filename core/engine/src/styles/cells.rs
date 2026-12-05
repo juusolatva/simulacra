@@ -48,6 +48,20 @@ impl Style for Blobs {
     }
 }
 
+/// Draws a disc on a `(width, height)` canvas: its centre anywhere from
+/// pixel 0 to `side - 1.0` on each axis, then its radius as `scale` times a
+/// draw from `lo` to `hi`, in that order.
+fn draw_disc(
+    rng: &mut PyRandom,
+    (width, height): (usize, usize),
+    scale: f64,
+    (lo, hi): (f64, f64),
+) -> (f64, f64, f64) {
+    let x = rng.uniform(0.0, width as f64 - 1.0);
+    let y = rng.uniform(0.0, height as f64 - 1.0);
+    (x, y, scale * rng.uniform(lo, hi))
+}
+
 #[cfg_attr(feature = "serde", derive(serde::Deserialize, serde::Serialize))]
 pub struct Bloom {
     /// (x, y, radius, amp)
@@ -64,9 +78,7 @@ impl BuildScene for Bloom {
         let count = rng.randint(4, 9);
         let blooms = (0..count as usize)
             .map(|i| {
-                let bx = rng.uniform(0.0, width as f64 - 1.0);
-                let by = rng.uniform(0.0, height as f64 - 1.0);
-                let br = scale * rng.uniform(0.08, 0.27);
+                let (bx, by, br) = draw_disc(&mut rng, (width, height), scale, (0.08, 0.27));
                 let amp = rng.uniform(0.4, 1.0);
                 let (dx, dy) = circle_offset(i, scale * 0.05, phase);
                 (bx + dx, by + dy, br, amp)
@@ -112,9 +124,7 @@ impl BuildScene for Gems {
         let small = small_side(width, height);
         let gems = (0..3)
             .map(|_| {
-                let cx = rng.uniform(0.0, width as f64 - 1.0);
-                let cy = rng.uniform(0.0, height as f64 - 1.0);
-                let cr = small * rng.uniform(0.1, 0.25);
+                let (cx, cy, cr) = draw_disc(&mut rng, (width, height), small, (0.1, 0.25));
                 let rotation = rng.uniform(0.0, ROUGH_TAU) + loop_angle(params.phase, 1);
                 (cx, cy, cr, rotation)
             })
@@ -147,6 +157,13 @@ impl Style for Gems {
             t
         })
     }
+}
+
+/// Whether `(d, color)` sorts before `nearest`: a smaller distance, or the
+/// same distance and a smaller brightness. A NaN distance is never nearer.
+#[inline]
+fn nearer((d, color): (f64, f64), nearest: (f64, f64)) -> bool {
+    d < nearest.0 || (d == nearest.0 && color < nearest.1)
 }
 
 #[cfg_attr(feature = "serde", derive(serde::Deserialize, serde::Serialize))]
@@ -199,7 +216,7 @@ impl Style for Voronoi {
             let mut second = f64::INFINITY;
             for &(sx, sy, color) in &self.sites {
                 let d = py_hypot(x - sx, y - sy);
-                if d < nearest.0 || (d == nearest.0 && color < nearest.1) {
+                if nearer((d, color), nearest) {
                     second = nearest.0;
                     nearest = (d, color);
                 } else if d < second {

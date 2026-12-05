@@ -16,8 +16,9 @@ pub mod waves;
 pub mod woodblock;
 
 use crate::geometry::py_mod;
-use crate::math::Libm;
+use crate::math::{Libm, py_hypot};
 use crate::palette::Palette;
+use crate::raster::shade;
 use crate::validate::{Canvas, SceneError};
 
 /// The image a scene is shaded into: its size, the shaders' 32-bit seed (see
@@ -189,6 +190,24 @@ pub(crate) fn diagonal(width: usize, height: usize) -> f64 {
         }
     };
     sum.sqrt()
+}
+
+/// [`shade`] in polar coordinates around the [`center`], in units of half the
+/// short side (at least 1.0): `value` gets the radius from [`py_hypot`] and
+/// the angle from `atan2`.
+#[inline]
+pub(crate) fn shade_polar<F>(width: usize, height: usize, palette: &Palette, value: F) -> Vec<u8>
+where
+    F: Fn(f64, f64) -> f64 + Sync,
+{
+    let (cx, cy) = center(width, height);
+    let scale = (width.min(height) as f64 / 2.0).max(1.0);
+    shade(width, height, palette, |x, y| {
+        let (dx, dy) = ((x as f64 - cx) / scale, (y as f64 - cy) / scale);
+        let r = py_hypot(dx, dy);
+        let theta = dy.m_atan2(dx);
+        value(r, theta)
+    })
 }
 
 #[cfg(test)]
