@@ -3,7 +3,7 @@
 use crate::math::{Libm, py_hypot};
 use std::f64::consts::TAU;
 
-use crate::geometry::{Point, py_max, py_min, py_sum};
+use crate::geometry::{Point, Segment, py_max, py_min, py_sum};
 use crate::noise::{contrast, fbm};
 use crate::random::PyRandom;
 use crate::raster::shade;
@@ -19,8 +19,7 @@ use crate::validate::{Canvas, SEQUENTIAL_WEIGHT, SceneError, check_numbers, clip
     reason = "clamp() keeps NaN; min(1.0, max(0.0, t)) maps it to 0.0"
 )]
 fn segment_box(
-    p0: Point,
-    p1: Point,
+    (p0, p1): Segment,
     reach: f64,
     (width, height): (usize, usize),
     mut visit: impl FnMut(usize, usize, f64, f64),
@@ -73,8 +72,7 @@ impl Style for Torus {
         for pair in self.points.windows(2) {
             let (p0, p1) = (pair[0], pair[1]);
             segment_box(
-                (p0.0, p0.1),
-                (p1.0, p1.1),
+                ((p0.0, p0.1), (p1.0, p1.1)),
                 self.r_glow,
                 (width, height),
                 |yy, xx, d, t| {
@@ -238,30 +236,49 @@ impl Style for Lissajous {
         let grids: Vec<Vec<f64>> = self
             .curves
             .iter()
-            .map(|(points, reach, _, _)| {
-                let mut min_d = vec![1e9_f64; width * height];
-                for pair in points.windows(2) {
-                    segment_box(pair[0], pair[1], *reach, (width, height), |yy, xx, d, _| {
-                        let cell = &mut min_d[yy * width + xx];
-                        if d < *cell {
-                            *cell = d;
-                        }
-                    });
-                }
-                min_d
-            })
+            .map(|(points, reach, _, _)| min_distance_grid(points, *reach, (width, height)))
             .collect();
         shade(width, height, palette, |x, y| {
-            let mut v = 0.0;
-            for (grid, (_, _, sigma, amp)) in grids.iter().zip(&self.curves) {
-                let d = grid[y * width + x];
-                if d < 1e8 {
-                    v += gaussian(d, *sigma) * amp;
-                }
-            }
+            let v = self.curves_value(&grids, y * width + x);
             unit(v / (self.n_curves * 0.9))
         })
     }
+}
+
+impl Lissajous {
+    /// The curves' summed glow at pixel `index` of `grids`, one distance
+    /// buffer per curve, added from 0.0 in curve order.
+    #[inline]
+    fn curves_value(&self, grids: &[Vec<f64>], index: usize) -> f64 {
+        let mut v = 0.0;
+        for (grid, (_, _, sigma, amp)) in grids.iter().zip(&self.curves) {
+            let d = grid[index];
+            if d < 1e8 {
+                v += gaussian(d, *sigma) * amp;
+            }
+        }
+        v
+    }
+}
+
+/// The distance from each pixel to the nearest segment of the polyline
+/// `points`, or 1e9 for a pixel beyond `reach` of every segment's box.
+fn min_distance_grid(points: &[Point], reach: f64, (width, height): (usize, usize)) -> Vec<f64> {
+    let mut min_d = vec![1e9_f64; width * height];
+    for pair in points.windows(2) {
+        segment_box(
+            (pair[0], pair[1]),
+            reach,
+            (width, height),
+            |yy, xx, d, _| {
+                let cell = &mut min_d[yy * width + xx];
+                if d < *cell {
+                    *cell = d;
+                }
+            },
+        );
+    }
+    min_d
 }
 
 impl BuildScene for Lissajous {

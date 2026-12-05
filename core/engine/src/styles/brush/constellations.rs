@@ -2,6 +2,7 @@
 
 use crate::math::{Libm, py_hypot};
 
+use super::Glow;
 use crate::random::PyRandom;
 use crate::raster::shade;
 use crate::scenes::{BuildScene, SceneParams};
@@ -36,7 +37,21 @@ impl Style for Constellations {
 
     fn render(&self, target: RenderTarget<'_>) -> Vec<u8> {
         let (width, height, _, palette) = target.parts();
-        let mut lines = vec![0.0_f64; width * height];
+        let lines = self.line_buffer(width, height);
+        let zero = gaussian_zero();
+        shade(width, height, palette, |x, y| {
+            let mut v = self.star_light(x as f64, y as f64, zero);
+            v += lines.at(x, y);
+            unit(1.0 - (-v).m_exp())
+        })
+    }
+}
+
+impl Constellations {
+    /// The lines between paired stars, stamped point by point in pair order;
+    /// each point fades with its fraction along the line.
+    fn line_buffer(&self, width: usize, height: usize) -> Glow {
+        let mut lines = Glow::new(width, height);
         for &(i, j, dist) in &self.pairs {
             let ((sx, sy, _, _), (ex, ey, _, _)) = (self.stars[i], self.stars[j]);
             let steps = ((dist / 1.2) as i64).max(1);
@@ -44,27 +59,27 @@ impl Style for Constellations {
                 let t = k as f64 / steps as f64;
                 let ix = (sx + (ex - sx) * t) as i64;
                 let iy = (sy + (ey - sy) * t) as i64;
-                if (0..width as i64).contains(&ix) && (0..height as i64).contains(&iy) {
-                    let frac = k as f64 / steps as f64;
-                    let falloff = (-(frac * frac) / 2.0).m_exp();
-                    lines[iy as usize * width + ix as usize] += falloff * 0.9;
-                }
+                let frac = k as f64 / steps as f64;
+                let falloff = (-(frac * frac) / 2.0).m_exp();
+                lines.add(ix, iy, falloff * 0.9);
             }
         }
-        let zero = gaussian_zero();
-        shade(width, height, palette, |x, y| {
-            let (fx, fy) = (x as f64, y as f64);
-            let mut v = 0.0;
-            for &(sx, sy, radius, brightness) in &self.stars {
-                // Beyond this vertical reach the contribution is exactly 0.0.
-                if (fy - sy).abs() > radius * zero + 1.0 {
-                    continue;
-                }
-                v += gaussian(py_hypot(fx - sx, fy - sy), radius) * brightness;
+        lines
+    }
+
+    /// The stars' light at `(fx, fy)`, added from 0.0 in star order; `zero`
+    /// is [`gaussian_zero`].
+    #[inline]
+    fn star_light(&self, fx: f64, fy: f64, zero: f64) -> f64 {
+        let mut v = 0.0;
+        for &(sx, sy, radius, brightness) in &self.stars {
+            // Beyond this vertical reach the contribution is exactly 0.0.
+            if (fy - sy).abs() > radius * zero + 1.0 {
+                continue;
             }
-            v += lines[y * width + x];
-            unit(1.0 - (-v).m_exp())
-        })
+            v += gaussian(py_hypot(fx - sx, fy - sy), radius) * brightness;
+        }
+        v
     }
 }
 

@@ -25,3 +25,46 @@ fn glow_pixels(width: usize, height: usize, palette: &Palette, glow: &[f64]) -> 
         1.0 - (-glow[y * width + x].max(0.0)).m_exp()
     })
 }
+
+/// A canvas-sized intensity buffer that stamps add to, one after another in
+/// a fixed order.
+struct Glow {
+    cells: Vec<f64>,
+    width: usize,
+    height: usize,
+}
+
+impl Glow {
+    fn new(width: usize, height: usize) -> Self {
+        Self {
+            cells: vec![0.0; width * height],
+            width,
+            height,
+        }
+    }
+
+    /// Adds `amount` at `(x, y)` if that pixel is on the canvas, and returns
+    /// whether it was.
+    fn add(&mut self, x: i64, y: i64, amount: f64) -> bool {
+        let on_canvas = (0..self.width as i64).contains(&x) && (0..self.height as i64).contains(&y);
+        if on_canvas {
+            self.cells[y as usize * self.width + x as usize] += amount;
+        }
+        on_canvas
+    }
+
+    /// The cell of pixel `(x, y)`, which the caller keeps on the canvas.
+    fn cell(&mut self, x: usize, y: usize) -> &mut f64 {
+        &mut self.cells[y * self.width + x]
+    }
+
+    /// The buffer's value at pixel `(x, y)`.
+    fn at(&self, x: usize, y: usize) -> f64 {
+        self.cells[y * self.width + x]
+    }
+
+    /// Shades the buffer with [`glow_pixels`].
+    fn into_pixels(self, palette: &Palette) -> Vec<u8> {
+        glow_pixels(self.width, self.height, palette, &self.cells)
+    }
+}
