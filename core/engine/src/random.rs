@@ -197,9 +197,9 @@ impl InitByArray<'_> {
     /// The first loop, mixing `key` into the state.
     fn mix_key(&mut self, key: &[u32]) {
         let (mt, mut i) = (&mut *self.mt, self.i);
-        for k in 0..N.max(key.len()) {
+        // `j` cycles through the key's indices without a division per word.
+        for j in (0..key.len()).cycle().take(N.max(key.len())) {
             // `j` is below `key.len()`, so the u32 cast matches CPython's `(uint32_t)j`.
-            let j = k % key.len();
             let prev = mt[i - 1] ^ (mt[i - 1] >> 30);
             mt[i] = (mt[i] ^ prev.wrapping_mul(1_664_525))
                 .wrapping_add(key[j])

@@ -19,6 +19,9 @@ pub const GIF_MAX_SIDE: usize = 65_535;
 /// Entries in the colour table, all of which index bytes can address.
 const TABLE_SIZE: usize = 256;
 
+/// The global colour table, exactly as many entries as the header declares.
+type Table = [[u8; 3]; TABLE_SIZE];
+
 /// Why a frame cannot be encoded.
 #[derive(Debug, PartialEq, Eq)]
 pub enum GifError {
@@ -41,13 +44,13 @@ impl std::fmt::Display for GifError {
 }
 
 /// The colour table: 240 palette samples, then 16 greys.
-fn table(palette: &Palette) -> Vec<[u8; 3]> {
+fn table(palette: &Palette) -> Table {
     let mut table: Vec<[u8; 3]> = (0..240)
         .map(|i| palette.color(f64::from(i) / 239.0))
         .collect();
     // Grey i is i * 255 / 15, which is the whole number 17 * i.
     table.extend((0..16u8).map(|i| [17 * i; 3]));
-    table
+    table.try_into().expect("240 samples and 16 greys")
 }
 
 /// The entry closest in squared RGB distance, the lowest index on a tie.
@@ -80,13 +83,13 @@ fn cell(color: [u8; 3]) -> usize {
 /// cell, searched once per cell. The searched cells are cached
 /// per thread, in [`Scratch`], so the table itself is shared read-only.
 struct Colors {
-    table: Vec<[u8; 3]>,
+    table: Box<Table>,
     /// Table colours that fall in each cell, with their lowest index.
     members: Vec<Vec<([u8; 3], u8)>>,
 }
 
 impl Colors {
-    fn new(table: Vec<[u8; 3]>) -> Self {
+    fn new(table: Table) -> Self {
         let mut members = vec![Vec::new(); 1 << 15];
         for (index, &color) in table.iter().enumerate() {
             let list: &mut Vec<([u8; 3], u8)> = &mut members[cell(color)];
@@ -94,7 +97,10 @@ impl Colors {
                 list.push((color, u8::try_from(index).expect("256 entries")));
             }
         }
-        Self { table, members }
+        Self {
+            table: Box::new(table),
+            members,
+        }
     }
 
     /// The entry for `color`; `cells` caches each cell's nearest entry once
@@ -106,7 +112,7 @@ impl Colors {
         }
         *cells[key].get_or_insert_with(|| {
             let centre = color.map(|c| (c & !7) | 4);
-            nearest_entry(&self.table, centre)
+            nearest_entry(&*self.table, centre)
         })
     }
 }
@@ -263,7 +269,7 @@ pub struct Gif {
 
 /// The bytes that begin the file: signature, screen descriptor, the global
 /// table and, if `looping`, the NETSCAPE2.0 block.
-fn header((width, height): (u16, u16), table: &[[u8; 3]], looping: bool) -> Vec<u8> {
+fn header((width, height): (u16, u16), table: &Table, looping: bool) -> Vec<u8> {
     let mut out = Vec::with_capacity(13 + 3 * TABLE_SIZE + 19);
     out.extend_from_slice(b"GIF89a");
     out.extend_from_slice(&width.to_le_bytes());
@@ -476,7 +482,7 @@ mod tests {
     #[test]
     fn colours_map_to_table_entries() {
         let table = table(&deep());
-        let colors = Colors::new(table.clone());
+        let colors = Colors::new(table);
         let mut cells = vec![None; 1 << 15];
         // A table colour keeps its own, lowest entry (entries 0 and 1 are
         // equal; black is only a grey); others take the entry nearest their
