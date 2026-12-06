@@ -48,9 +48,9 @@ impl Style for Blobs {
     }
 }
 
-/// Draws a disc on a `(width, height)` canvas: its centre anywhere from
-/// pixel 0 to `side - 1.0` on each axis, then its radius as `scale` times a
-/// draw from `lo` to `hi`, in that order.
+/// Draws a disc on a `(width, height)` canvas: its centre from 0 to
+/// `width - 1.0` across and from 0 to `height - 1.0` down, then its radius
+/// as `scale` times a draw from `lo` to `hi`, in that order.
 fn draw_disc(
     rng: &mut PyRandom,
     (width, height): (usize, usize),
