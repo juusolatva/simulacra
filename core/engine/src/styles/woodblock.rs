@@ -111,16 +111,23 @@ impl Profile {
     }
 }
 
-/// Layer `index` of `count`: its surface sampled per column, its groove
-/// spacing and phase, and a palette position that darkens towards the front.
+/// Which layer to build: `index` of `count`, with its silhouette `kind`.
+struct LayerSlot {
+    index: usize,
+    count: usize,
+    kind: Profile,
+}
+
+/// The layer a [`LayerSlot`] names: its surface sampled per column, its
+/// groove spacing and phase, and a palette position that darkens towards
+/// the front.
 fn build_layer(
     rng: &mut PyRandom,
-    (index, count): (usize, usize),
-    (width, height): (usize, usize),
-    kind: Profile,
+    params: &SceneParams<'_>,
+    LayerSlot { index, count, kind }: LayerSlot,
     top: f64,
-    phase: f64,
 ) -> Layer {
+    let (width, height, phase) = (params.width, params.height, params.phase);
     let scale = width.min(height) as f64;
     let frequency = rng.uniform(1.1, 2.4) * TAU;
     let offset = rng.uniform(0.0, TAU);
@@ -169,14 +176,8 @@ impl BuildScene for Woodblock {
             .into_iter()
             .enumerate()
             .map(|(index, kind)| {
-                build_layer(
-                    &mut rng,
-                    (index, count),
-                    (width, height),
-                    kind,
-                    top,
-                    params.phase,
-                )
+                let slot = LayerSlot { index, count, kind };
+                build_layer(&mut rng, params, slot, top)
             })
             .collect();
         Self {

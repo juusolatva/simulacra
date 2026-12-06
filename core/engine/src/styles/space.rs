@@ -224,7 +224,7 @@ impl Blackhole {
             * seen
     }
 
-    fn halo(&self, u: f64, v: f64, r: f64, edge: f64) -> f64 {
+    fn halo(&self, (u, v): (f64, f64), r: f64, edge: f64) -> f64 {
         let up = (-v / r).max(0.0);
         let ring = (r - 1.5) / 0.04;
         let arc = (r - (1.5 + 0.55 * up)) / (0.05 + 0.4 * up * up);
@@ -260,7 +260,7 @@ impl Style for Blackhole {
             let edge = unit((r - 1.0) / 0.03);
             let lens = 1.0 - 1.6 / (r * r);
             let sky = self.sky(du * lens, dv * lens, seed) * edge;
-            let energy = self.disk(a, b, edge) + self.halo(a, b, r, edge);
+            let energy = self.disk(a, b, edge) + self.halo((a, b), r, edge);
             let glow = 1.0 - (-1.6 * energy).m_exp();
             unit(sky * (1.0 - glow) + glow)
         })
