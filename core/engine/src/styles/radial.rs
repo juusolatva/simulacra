@@ -4,7 +4,9 @@
 use crate::math::{Libm, py_hypot};
 use std::f64::consts::{PI, TAU};
 
-use super::{ROUGH_TAU, RenderTarget, Style, center, circle_offset, gaussian, loop_angle, unit};
+use super::{
+    ROUGH_TAU, RenderTarget, Style, center, circle_offset, gaussian, loop_angle, shade_polar, unit,
+};
 use crate::geometry::py_mod;
 use crate::noise::fbm_loop;
 use crate::random::PyRandom;
@@ -117,6 +119,19 @@ impl Style for Rings {
     }
 }
 
+/// `(0.5 + 0.5 * cos(angle)) ** power`: lobes that peak at 1.0 where the
+/// cosine does, narrower for a larger `power`.
+#[inline]
+fn lobes(angle: f64, power: f64) -> f64 {
+    (0.5 + 0.5 * angle.m_cos()).m_powf(power)
+}
+
+/// `exp(-(q * q))`, a bell curve in `q`.
+#[inline]
+fn bell(q: f64) -> f64 {
+    (-(q * q)).m_exp()
+}
+
 #[cfg_attr(feature = "serde", derive(serde::Deserialize, serde::Serialize))]
 pub struct Starburst {
     rays: f64,
@@ -141,15 +156,9 @@ impl Style for Starburst {
 
     fn render(&self, target: RenderTarget<'_>) -> Vec<u8> {
         let (width, height, _, palette) = target.parts();
-        let (cx, cy) = center(width, height);
-        let scale = (width.min(height) as f64 / 2.0).max(1.0);
-        shade(width, height, palette, |x, y| {
-            let (dx, dy) = ((x as f64 - cx) / scale, (y as f64 - cy) / scale);
-            let r = py_hypot(dx, dy);
-            let theta = dy.m_atan2(dx);
-            let ray = (0.5 + 0.5 * (theta * self.rays + self.phase).m_cos()).m_powf(12.0);
-            let q = r / 0.18;
-            let glow = (-(q * q)).m_exp();
+        shade_polar(width, height, palette, |r, theta| {
+            let ray = lobes(theta * self.rays + self.phase, 12.0);
+            let glow = bell(r / 0.18);
             glow + ray * (-r * 1.3).m_exp() * (1.0 - (-r * 12.0).m_exp())
         })
     }
@@ -234,17 +243,10 @@ impl Style for Petals {
 
     fn render(&self, target: RenderTarget<'_>) -> Vec<u8> {
         let (width, height, _, palette) = target.parts();
-        let (cx, cy) = center(width, height);
-        let scale = (width.min(height) as f64 / 2.0).max(1.0);
-        shade(width, height, palette, |x, y| {
-            let (dx, dy) = ((x as f64 - cx) / scale, (y as f64 - cy) / scale);
-            let r = py_hypot(dx, dy);
-            let theta = dy.m_atan2(dx);
-            let angular = (0.5 + 0.5 * (self.count * theta + self.phase).m_cos()).m_powf(3.0);
-            let q = (r - self.length * 0.52) / (self.length * 0.3);
-            let radial = (-(q * q)).m_exp();
-            let q = r / 0.16;
-            angular * radial + (-(q * q)).m_exp()
+        shade_polar(width, height, palette, |r, theta| {
+            let angular = lobes(self.count * theta + self.phase, 3.0);
+            let radial = bell((r - self.length * 0.52) / (self.length * 0.3));
+            angular * radial + bell(r / 0.16)
         })
     }
 }
