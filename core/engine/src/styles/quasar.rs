@@ -24,28 +24,24 @@ pub struct Quasar {
     pub orbits: Vec<(f64, u32)>,
 }
 
-/// Bipolar cone emission along the visible axis, fading toward the tips.
-fn jet_glow(
-    along: f64,
-    perpendicular: f64,
-    length: f64,
-    opening: f64,
-    shadow: f64,
-    beta: f64,
-) -> f64 {
-    let distance = along.abs();
-    if distance <= shadow || distance >= length {
-        return 0.0;
-    }
-    let cone_width = (opening * (distance - shadow)).max(0.75);
-    let q = perpendicular / cone_width;
-    let cross_section = (-0.5 * (q * q)).m_exp();
-    let launch = ((distance - shadow) / (shadow * 0.5).max(1.0)).min(1.0);
-    let beaming = 0.35 + 0.65 * (if along > 0.0 { beta } else { 1.0 - beta });
-    3.0 * cross_section * launch * (-2.0 * distance / length).m_exp() * beaming
-}
-
 impl Quasar {
+    /// Bipolar cone emission along the visible axis, fading toward the tips,
+    /// at `along` the axis and `perpendicular` to it.
+    fn jet_glow(&self, along: f64, perpendicular: f64) -> f64 {
+        let (length, opening) = (self.jet_len, self.jet_half_angle);
+        let (shadow, beta) = (self.r_shadow, self.beta);
+        let distance = along.abs();
+        if distance <= shadow || distance >= length {
+            return 0.0;
+        }
+        let cone_width = (opening * (distance - shadow)).max(0.75);
+        let q = perpendicular / cone_width;
+        let cross_section = (-0.5 * (q * q)).m_exp();
+        let launch = ((distance - shadow) / (shadow * 0.5).max(1.0)).min(1.0);
+        let beaming = 0.35 + 0.65 * (if along > 0.0 { beta } else { 1.0 - beta });
+        3.0 * cross_section * launch * (-2.0 * distance / length).m_exp() * beaming
+    }
+
     fn value(&self, x: usize, y: usize, seed: u32) -> f64 {
         let dx = x as f64 - self.center.0;
         let dy = y as f64 - self.center.1;
@@ -79,14 +75,7 @@ impl Quasar {
         let (ux, uy) = self.jet_axis;
         let along = dx * ux + dy * uy;
         let perp = -dx * uy + dy * ux;
-        v += jet_glow(
-            along,
-            perp,
-            self.jet_len,
-            self.jet_half_angle,
-            r_shadow,
-            self.beta,
-        );
+        v += self.jet_glow(along, perp);
         // faint starfield backdrop
         let n = fbm(x as f64 * 0.004, y as f64 * 0.004, seed, 2);
         v += (n - 0.5).max(0.0) * 0.6;
