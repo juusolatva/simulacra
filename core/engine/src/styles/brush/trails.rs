@@ -3,7 +3,7 @@
 use crate::math::{Libm, py_hypot};
 use std::f64::consts::{PI, TAU};
 
-use super::{Band, Glow, glow_pixels};
+use super::{Band, Glow};
 use crate::geometry::Point;
 use crate::noise::fbm;
 use crate::random::PyRandom;
@@ -294,7 +294,7 @@ impl Style for Ember {
 
     fn render(&self, target: RenderTarget<'_>) -> Vec<u8> {
         let (width, height, _, palette) = target.parts();
-        let mut glow_sum = vec![0.0; width * height];
+        let mut glow_sum = Glow::new(width, height);
         for &(cx, y0, rise, size, phase, base_flicker) in &self.embers {
             let flicker = base_flicker * (0.55 + 0.45 * (phase + 2.0 * phase.m_sin()).m_sin());
             let cy_top = y0 - rise;
@@ -315,11 +315,11 @@ impl Style for Ember {
                 for xx in x_lo..x_hi {
                     let q = (xx as f64 - cx) / ((size * 2.0) + 0.01);
                     let m = (1.0 - q * q).max(0.0);
-                    glow_sum[yy * width + xx as usize] += glow * (m * m);
+                    *glow_sum.cell(xx as usize, yy) += glow * (m * m);
                 }
             }
         }
-        glow_pixels(width, height, palette, &glow_sum)
+        glow_sum.into_pixels(palette)
     }
 }
 

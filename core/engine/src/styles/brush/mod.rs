@@ -21,6 +21,7 @@ use std::ops::Range;
 
 use rayon::prelude::*;
 
+use crate::buffers;
 use crate::math::Libm;
 use crate::palette::Palette;
 use crate::raster::shade;
@@ -33,17 +34,25 @@ fn glow_pixels(width: usize, height: usize, palette: &Palette, glow: &[f64]) -> 
 }
 
 /// A canvas-sized intensity buffer that stamps add to, one after another in
-/// a fixed order.
+/// a fixed order. It takes the lent glow buffer ([`crate::with_buffers`]), if
+/// any, and gives it back when dropped, which every render path does (also a
+/// style that only reads it, and a render that unwinds).
 struct Glow {
     cells: Vec<f64>,
     width: usize,
     height: usize,
 }
 
+impl Drop for Glow {
+    fn drop(&mut self) {
+        buffers::return_glow(std::mem::take(&mut self.cells));
+    }
+}
+
 impl Glow {
     fn new(width: usize, height: usize) -> Self {
         Self {
-            cells: vec![0.0; width * height],
+            cells: buffers::glow(width * height),
             width,
             height,
         }
@@ -159,6 +168,7 @@ impl Band<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::{FrameBuffers, with_buffers};
 
     /// A stamp: a square of side `2 * reach + 1` around `(x, y)`, adding a
     /// value whose sums depend on the order of addition.
@@ -236,5 +246,27 @@ mod tests {
             let mut glow = Glow::new(width, height);
             glow.stamp_in_bands(0..10, |_, _| panic!("no band to stamp"));
         }
+    }
+
+    #[test]
+    fn a_dropped_glow_gives_its_buffer_back() {
+        let mut buffers = FrameBuffers::default();
+        with_buffers(&mut buffers, || drop(Glow::new(4, 3)));
+        let kept = with_buffers(&mut buffers, || Glow::new(2, 2).cells.capacity());
+        assert_eq!(kept, 12, "the next glow reuses the first one's buffer");
+    }
+
+    #[test]
+    fn a_render_that_unwinds_gives_its_glow_buffer_back() {
+        let mut buffers = FrameBuffers::default();
+        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            with_buffers(&mut buffers, || {
+                let _glow = Glow::new(5, 5);
+                panic!("render failed");
+            })
+        }));
+        assert!(result.is_err());
+        let kept = with_buffers(&mut buffers, || Glow::new(1, 1).cells.capacity());
+        assert_eq!(kept, 25);
     }
 }
