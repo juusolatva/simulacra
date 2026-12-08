@@ -11,9 +11,9 @@ use crate::scenes::{BuildScene, SceneParams};
 /// (polygon, ridge width, gain)
 type PrismLayer = (Vec<Point>, f64, f64);
 use super::RenderTarget;
-use crate::noise::polar_noise;
+use crate::noise::{fbm_loop, polar_noise_point};
 use crate::raster::shade;
-use crate::validate::{Canvas, SceneError, check_numbers, check_polygons};
+use crate::validate::{Canvas, SceneError, check_loop_phase, check_numbers, check_polygons};
 
 #[cfg_attr(feature = "serde", derive(serde::Deserialize, serde::Serialize))]
 pub struct Circuit {
@@ -212,11 +212,14 @@ pub struct Mandala {
     spokes: Vec<(f64, f64, f64)>,
     /// (x, y, size)
     glyphs: Vec<(f64, f64, f64)>,
+    /// Loop phase of the rings' turbulence (looping noise).
+    phase: f64,
 }
 
 impl Style for Mandala {
     fn validate(&self, canvas: &Canvas) -> Result<f64, SceneError> {
         check_numbers!(self, center, medallion, rings, spokes, glyphs);
+        check_loop_phase(self.phase)?;
         let per_pixel = self.rings.len() + self.spokes.len() + self.glyphs.len();
         Ok(canvas.per_pixel(per_pixel as f64))
     }
@@ -231,7 +234,8 @@ impl Style for Mandala {
             let r = py_hypot(dx, dy);
             let theta = dy.m_atan2(dx);
             let mut v = (-(r * r) / (2.0 * medallion * medallion)).m_exp() * 3.5;
-            let noise = polar_noise(r * 0.05, theta, seed, 3.0, 2);
+            let (noise_x, noise_y) = polar_noise_point(r * 0.05, theta, 3.0);
+            let noise = fbm_loop(noise_x, noise_y, seed, 2, self.phase);
             for &(radius, size, wob) in &self.rings {
                 let d = r - radius * (1.0 + wob * (noise - 0.5));
                 v += (-(d * d) / (2.0 * (size * size))).m_exp() * 1.6;
@@ -492,7 +496,8 @@ struct MandalaRing {
 
 impl BuildScene for Mandala {
     /// Rings sorted by radius, spokes between neighbours and
-    /// glyphs around each ring, neighbouring rings turning opposite ways.
+    /// glyphs around each ring, neighbouring rings turning opposite ways, and
+    /// ring turbulence that evolves with the `phase`.
     fn build(params: &SceneParams<'_>) -> Self {
         let phase = params.phase;
         let mut rng = PyRandom::new(params.seed);
@@ -551,6 +556,7 @@ impl BuildScene for Mandala {
                 .collect(),
             spokes,
             glyphs,
+            phase,
         }
     }
 }
