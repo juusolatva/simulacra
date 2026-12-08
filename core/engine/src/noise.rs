@@ -102,15 +102,20 @@ pub fn fbm_loop(x: f64, y: f64, seed: u32, octaves: u32, phase: f64) -> f64 {
     total / norm
 }
 
+/// The point at angle `theta` on a circle of radius `around` centred at
+/// `(r_coord, 0)` in noise space: sampling noise there instead of at raw
+/// `theta` leaves no seam at theta = +/-pi. [`fbm_loop`] at this point is the
+/// looping form of [`polar_noise`].
+#[inline]
+pub fn polar_noise_point(r_coord: f64, theta: f64, around: f64) -> (f64, f64) {
+    (r_coord + around * theta.m_cos(), around * theta.m_sin())
+}
+
 /// fBm sampled on a circle in noise space; continuous across theta = +/-pi.
 #[inline]
 pub fn polar_noise(r_coord: f64, theta: f64, seed: u32, around: f64, octaves: u32) -> f64 {
-    fbm(
-        r_coord + around * theta.m_cos(),
-        around * theta.m_sin(),
-        seed,
-        octaves,
-    )
+    let (x, y) = polar_noise_point(r_coord, theta, around);
+    fbm(x, y, seed, octaves)
 }
 
 /// Stretch fbm output around 0.5.
@@ -161,6 +166,18 @@ mod tests {
             assert_eq!(fbm_loop(-3.7, 12.25, 77, 4, phase), fbm(-3.7, 12.25, 77, 4));
         }
         assert_ne!(fbm_loop(-3.7, 12.25, 77, 4, 0.3), fbm(-3.7, 12.25, 77, 4));
+    }
+
+    #[test]
+    fn looping_noise_at_a_polar_point_equals_polar_noise_at_whole_phases() {
+        let (x, y) = polar_noise_point(5.5, -2.0, 3.0);
+        for phase in [0.0, 1.0, -2.0] {
+            assert_eq!(
+                fbm_loop(x, y, 9, 3, phase),
+                polar_noise(5.5, -2.0, 9, 3.0, 3)
+            );
+        }
+        assert_ne!(fbm_loop(x, y, 9, 3, 0.3), polar_noise(5.5, -2.0, 9, 3.0, 3));
     }
 
     #[test]

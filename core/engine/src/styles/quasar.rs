@@ -5,11 +5,11 @@ use std::f64::consts::PI;
 
 use super::RenderTarget;
 use super::{Style, center, loop_angle};
-use crate::noise::{fbm, polar_noise};
+use crate::noise::{fbm, fbm_loop, polar_noise, polar_noise_point};
 use crate::random::PyRandom;
 use crate::raster::shade;
 use crate::scenes::{BuildScene, SceneParams};
-use crate::validate::{Canvas, SceneError, check_numbers};
+use crate::validate::{Canvas, SceneError, check_loop_phase, check_numbers};
 
 #[cfg_attr(feature = "serde", derive(serde::Deserialize, serde::Serialize))]
 pub struct Quasar {
@@ -22,6 +22,8 @@ pub struct Quasar {
     pub jet_len: f64,
     /// (orbit radius, turbulence seed) per accretion ring.
     pub orbits: Vec<(f64, u32)>,
+    /// Loop phase of the rings' turbulence (looping noise).
+    pub phase: f64,
 }
 
 impl Quasar {
@@ -64,9 +66,10 @@ impl Quasar {
         let doppler = 0.35 + 0.65 * (0.5 - 0.5 * theta.m_cos());
         let disk_t = (r - r_shadow) / (r_outer - r_shadow).max(1.0);
         let disk_level = 1.0 - 0.45 * (r / r_outer.max(1.0));
+        let (ring_x, ring_y) = polar_noise_point(r * 0.5, theta, 3.0);
         for &(ro, orbit_seed) in &self.orbits {
             let w = ((ro - r_shadow * 1.2) * 0.06).max(0.4);
-            let wob = 0.35 + 0.65 * polar_noise(r * 0.5, theta, orbit_seed, 3.0, 3);
+            let wob = 0.35 + 0.65 * fbm_loop(ring_x, ring_y, orbit_seed, 3, self.phase);
             let d = r - (ro + w * (wob - 0.5));
             let g = (-(d * d) / (2.0 * w * w)).m_exp() * doppler * disk_level;
             v += g * (1.5 - 0.6 * disk_t);
@@ -96,6 +99,7 @@ impl Style for Quasar {
             jet_len,
             orbits
         );
+        check_loop_phase(self.phase)?;
         Ok(canvas.per_pixel(self.orbits.len() as f64))
     }
 
@@ -116,7 +120,8 @@ fn orbit_seed(seed: i64, ro: f64) -> u32 {
 
 impl BuildScene for Quasar {
     /// The jets sweep once per loop and their beaming
-    /// swings; orbit radii are sorted and each gets its turbulence seed.
+    /// swings; orbit radii are sorted and each gets its turbulence seed, and
+    /// the turbulence evolves with the phase.
     fn build(params: &SceneParams<'_>) -> Self {
         let (width, height, phase) = (params.width, params.height, params.phase);
         let small = width.min(height) as f64;
@@ -144,6 +149,7 @@ impl BuildScene for Quasar {
                 .into_iter()
                 .map(|ro| (ro, orbit_seed(params.seed, ro)))
                 .collect(),
+            phase,
         }
     }
 }

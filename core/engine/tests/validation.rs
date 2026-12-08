@@ -96,15 +96,17 @@ impl FirstNumbers {
 
 /// Styles whose `phase` drives looping noise, which reduces it modulo 1: any
 /// finite phase is valid there (callers may pass any phase).
-const LOOP_PHASE_STYLES: [&str; 9] = [
+const LOOP_PHASE_STYLES: [&str; 11] = [
     "blobs",
     "bloom",
     "contour",
     "crystal",
     "drift",
     "horizon",
+    "mandala",
     "nebula",
     "pinwheel",
+    "quasar",
     "supernova",
 ];
 
