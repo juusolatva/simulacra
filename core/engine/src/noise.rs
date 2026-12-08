@@ -104,7 +104,7 @@ pub fn fbm_loop(x: f64, y: f64, seed: u32, octaves: u32, phase: f64) -> f64 {
 
 /// The point at angle `theta` on a circle of radius `around` centred at
 /// `(r_coord, 0)` in noise space: sampling noise there instead of at raw
-/// `theta` leaves no seam at theta = +/-pi. [`fbm_loop`] at this point is the
+/// `theta` leaves no seam at `theta = +/-pi`. [`fbm_loop`] at this point is the
 /// looping form of [`polar_noise`].
 #[inline]
 pub fn polar_noise_point(r_coord: f64, theta: f64, around: f64) -> (f64, f64) {

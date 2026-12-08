@@ -121,7 +121,7 @@ fn orbit_seed(seed: i64, ro: f64) -> u32 {
 impl BuildScene for Quasar {
     /// The jets sweep once per loop and their beaming
     /// swings; orbit radii are sorted and each gets its turbulence seed, and
-    /// the turbulence evolves with the phase.
+    /// the turbulence evolves with the `phase`.
     fn build(params: &SceneParams<'_>) -> Self {
         let (width, height, phase) = (params.width, params.height, params.phase);
         let small = width.min(height) as f64;

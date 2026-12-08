@@ -497,7 +497,7 @@ struct MandalaRing {
 impl BuildScene for Mandala {
     /// Rings sorted by radius, spokes between neighbours and
     /// glyphs around each ring, neighbouring rings turning opposite ways, and
-    /// ring turbulence that evolves with the phase.
+    /// ring turbulence that evolves with the `phase`.
     fn build(params: &SceneParams<'_>) -> Self {
         let phase = params.phase;
         let mut rng = PyRandom::new(params.seed);
