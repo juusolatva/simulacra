@@ -16,12 +16,12 @@ use std::collections::BTreeMap;
 use std::hash::{BuildHasher, Hasher};
 use std::path::PathBuf;
 use std::process::ExitCode;
-use std::sync::mpsc;
+use std::sync::{Mutex, MutexGuard, PoisonError, mpsc};
 
 use clap::{ArgGroup, Parser};
 use simulacra_engine::{
-    PALETTES, Palette, RenderTarget, SCENE_BUILDERS, build_scene, palette_stops, py_mod, render,
-    seed32,
+    FrameBuffers, PALETTES, Palette, RenderTarget, SCENE_BUILDERS, build_scene, palette_stops,
+    py_mod, render, seed32, with_buffers,
 };
 
 /// The most pixels a frame may have unless
@@ -500,11 +500,20 @@ fn in_order<T: Send>(
     })
 }
 
+/// The spare frame buffers. A frame job that panicked while holding the lock
+/// left only whole sets in it, so a poisoned lock is still usable.
+fn lock(spare: &Mutex<Vec<FrameBuffers>>) -> MutexGuard<'_, Vec<FrameBuffers>> {
+    spare.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
 /// Renders and writes an APNG or GIF of `frames` frames, rendering and
 /// encoding up to [`frames_in_flight`] frames at once.
 fn write_frames(args: &Args, frame: &Frame, seed: i64, frames: usize) -> Result<(), String> {
     let (encoder, start) = Encoder::new(args, frame, frames)?;
     let cannot_write = |err: std::io::Error| format!("cannot write {}: {err}", args.out.display());
+    // Buffers of finished frames, lent to the next ones: at most one set per
+    // frame in flight, freed when the animation is written.
+    let spare = Mutex::new(Vec::<FrameBuffers>::new());
     let make = |index: usize| {
         // One frame is a still image at exactly --phase, not reduced.
         let (frame_seed, phase) = if frames == 1 {
@@ -512,8 +521,10 @@ fn write_frames(args: &Args, frame: &Frame, seed: i64, frames: usize) -> Result<
         } else {
             frame_plan(args, seed, frames, index)?
         };
-        let rgb = frame.render(frame_seed, phase)?;
-        encoder.encode(&rgb)
+        let mut buffers = lock(&spare).pop().unwrap_or_default();
+        let rgb = with_buffers(&mut buffers, || frame.render(frame_seed, phase));
+        lock(&spare).push(buffers);
+        encoder.encode(&rgb?)
     };
     let window = frames_in_flight(
         frame.width,
