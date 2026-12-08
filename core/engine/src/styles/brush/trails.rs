@@ -230,12 +230,12 @@ impl Style for Ink {
 /// Stamps a Gaussian of `radius` around `(px, py)`, scaled by `alpha * 0.3`,
 /// over a square clipped to the canvas, on the rows of `band`.
 fn stamp_ink(band: &mut Band<'_>, (px, py, radius): (f64, f64, f64), alpha: f64) {
-    let (w, h) = (band.width as i64, band.height as i64);
+    let w = band.width as i64;
+    // The band's rows lie on the canvas, so they also clip to it.
     let (first, end) = (band.rows.start as i64, band.rows.end as i64);
     let reach = (radius * 2.0).ceil() as i64;
     let limit = (radius * 2.0) * (radius * 2.0);
-    let rows = ((py as i64) - reach).max(0)..((py as i64) + reach + 1).min(h);
-    for yy in rows.start.max(first)..rows.end.min(end) {
+    for yy in ((py as i64) - reach).max(first)..((py as i64) + reach + 1).min(end) {
         for xx in ((px as i64) - reach).max(0)..((px as i64) + reach + 1).min(w) {
             let (ex, ey) = (xx as f64 - px, yy as f64 - py);
             let d2 = ex * ex + ey * ey;

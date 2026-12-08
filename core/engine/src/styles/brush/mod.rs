@@ -75,11 +75,11 @@ impl Glow {
     }
 
     /// Applies `stamps` in order, each through `stamp(band, stamp)`, on bands
-    /// of [`BAND_ROWS`] rows in parallel: every band sees every stamp in
+    /// of rows in parallel ([`band_rows`]): every band sees every stamp in
     /// order and adds only to its own rows, so each cell receives the same
     /// additions in the same order as one sequential pass. Stamps are
-    /// gathered [`STAMP_CHUNK`] at a time, and a chunk is finished on every
-    /// band before the next begins.
+    /// gathered up to [`STAMP_CHUNK`] at a time, and a chunk is finished on
+    /// every band before the next begins.
     fn stamp_in_bands<S: Sync>(
         &mut self,
         mut stamps: impl Iterator<Item = S>,
@@ -89,7 +89,10 @@ impl Glow {
         if width == 0 || height == 0 {
             return;
         }
-        let mut chunk = Vec::with_capacity(STAMP_CHUNK);
+        // At most `height` rows, so a band's cells never exceed the buffer's.
+        let rows_per_band = band_rows(height);
+        // Grows with the stamps, so a short list reserves little.
+        let mut chunk = Vec::new();
         loop {
             chunk.clear();
             chunk.extend(stamps.by_ref().take(STAMP_CHUNK));
@@ -99,17 +102,12 @@ impl Glow {
             let chunk = &chunk;
             let stamp = &stamp;
             self.cells
-                .par_chunks_mut(width * BAND_ROWS)
+                .par_chunks_mut(width * rows_per_band)
                 .enumerate()
                 .for_each(|(index, cells)| {
-                    let start = index * BAND_ROWS;
+                    let start = index * rows_per_band;
                     let rows = start..start + cells.len() / width;
-                    let mut band = Band {
-                        cells,
-                        width,
-                        height,
-                        rows,
-                    };
+                    let mut band = Band { cells, width, rows };
                     chunk.iter().for_each(|s| stamp(&mut band, s));
                 });
         }
@@ -121,8 +119,21 @@ impl Glow {
     }
 }
 
-/// Rows per band in [`Glow::stamp_in_bands`].
-const BAND_ROWS: usize = 32;
+/// The fewest rows in a band of [`Glow::stamp_in_bands`] (unless the canvas
+/// is shorter).
+const MIN_BAND_ROWS: usize = 32;
+
+/// The most bands [`Glow::stamp_in_bands`] uses. Every band checks every
+/// stamp, so a bounded band count keeps the cost per stamp bounded however
+/// tall the canvas is (validation counts each stamp's area once).
+const MAX_BANDS: usize = 64;
+
+/// Rows per band on a canvas `height` rows tall (at least 1): at least
+/// [`MIN_BAND_ROWS`], few enough for at most [`MAX_BANDS`] bands, and at most
+/// `height`.
+fn band_rows(height: usize) -> usize {
+    height.div_ceil(MAX_BANDS).max(MIN_BAND_ROWS).min(height)
+}
 
 /// Stamps [`Glow::stamp_in_bands`] gathers before applying them, which
 /// bounds its memory however many stamps a scene has.
@@ -132,9 +143,8 @@ const STAMP_CHUNK: usize = 1 << 16;
 /// adds to.
 struct Band<'a> {
     cells: &'a mut [f64],
-    /// The canvas size, which stamps clip to.
+    /// The canvas width, which stamps clip to; the rows lie on the canvas.
     width: usize,
-    height: usize,
     rows: Range<usize>,
 }
 
@@ -174,9 +184,9 @@ mod tests {
     /// Adds a square stamp to the rows of `band` it covers, clipped to the
     /// canvas.
     fn add_square(band: &mut Band<'_>, &(x, y, reach, amount): &Square) {
-        let (w, h) = (band.width as i64, band.height as i64);
+        let w = band.width as i64;
         let (first, end) = (band.rows.start as i64, band.rows.end as i64);
-        let rows = (y - reach).max(0).max(first)..(y + reach + 1).min(h).min(end);
+        let rows = (y - reach).max(first)..(y + reach + 1).min(end);
         let columns = (x - reach).max(0)..(x + reach + 1).min(w);
         for yy in rows {
             for xx in columns.clone() {
@@ -187,13 +197,12 @@ mod tests {
 
     #[test]
     fn banded_stamping_matches_one_sequential_pass() {
-        let (width, height) = (70, 3 * BAND_ROWS + 5);
+        let (width, height) = (70, 3 * MIN_BAND_ROWS + 5);
         let stamps = squares(width, height);
         let mut expected = vec![0.0; width * height];
         let mut whole = Band {
             cells: &mut expected,
             width,
-            height,
             rows: 0..height,
         };
         stamps
@@ -208,6 +217,17 @@ mod tests {
             .all(|(a, b)| a.to_bits() == b.to_bits());
         assert!(same, "banded stamping changed a cell");
         assert!(expected.iter().any(|&v| v != 0.0));
+    }
+
+    #[test]
+    fn bands_are_bounded_in_number_and_cover_the_canvas() {
+        for height in [1, 31, 32, 33, 101, 2160, 4097, 100_000] {
+            let rows = band_rows(height);
+            let bands = height.div_ceil(rows);
+            assert!(bands <= MAX_BANDS, "{height}: {bands} bands");
+            assert!(rows >= MIN_BAND_ROWS.min(height), "{height}: {rows} rows");
+            assert!(rows <= height, "{height}: {rows} rows");
+        }
     }
 
     #[test]

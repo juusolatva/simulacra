@@ -45,7 +45,9 @@ pub const WORK_BASE: f64 = 134_217_728.0;
 /// Weight of one sequential step (a brush stamp pixel, a point along a line,
 /// a pixel of a segment's box). The brush styles stamp on one thread in a
 /// fixed order, while shading runs on every core; measured on 12 threads,
-/// a stamp took about as long as 8 to 40 shading iterations.
+/// a stamp took about as long as 8 to 40 shading iterations. `ink` stamps
+/// bands of rows in parallel but is still weighted as sequential, which
+/// overestimates its work.
 pub const SEQUENTIAL_WEIGHT: f64 = 8.0;
 
 /// The most work [`validate_scene`] accepts for a canvas:
