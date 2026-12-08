@@ -1,9 +1,11 @@
 //! Brush-, trail- and curve-based styles.
 //!
 //! These accumulate contributions in a fixed order, and floating-point
-//! addition is not associative, so stamping runs sequentially in one fixed
-//! order, which the images depend on. Only the final per-pixel shading is
-//! parallel.
+//! addition is not associative, so every cell must receive its additions in
+//! one fixed order, which the images depend on. Most styles stamp
+//! sequentially; `ink` stamps bands of rows in parallel
+//! ([`Glow::stamp_in_bands`]), each band replaying every stamp in order. The
+//! final per-pixel shading is parallel.
 
 mod attractor;
 mod constellations;
@@ -14,6 +16,10 @@ pub use attractor::Attractor;
 pub use constellations::Constellations;
 pub use curves::{Lissajous, Torus};
 pub use trails::{Comet, Ember, Flowfield, Ink};
+
+use std::ops::Range;
+
+use rayon::prelude::*;
 
 use crate::math::Libm;
 use crate::palette::Palette;
@@ -68,8 +74,147 @@ impl Glow {
         self.cells[y * self.width + x]
     }
 
+    /// Applies `stamps` in order, each through `stamp(band, stamp)`, on bands
+    /// of [`BAND_ROWS`] rows in parallel: every band sees every stamp in
+    /// order and adds only to its own rows, so each cell receives the same
+    /// additions in the same order as one sequential pass. Stamps are
+    /// gathered [`STAMP_CHUNK`] at a time, and a chunk is finished on every
+    /// band before the next begins.
+    fn stamp_in_bands<S: Sync>(
+        &mut self,
+        mut stamps: impl Iterator<Item = S>,
+        stamp: impl Fn(&mut Band<'_>, &S) + Sync,
+    ) {
+        let (width, height) = (self.width, self.height);
+        if width == 0 || height == 0 {
+            return;
+        }
+        let mut chunk = Vec::with_capacity(STAMP_CHUNK);
+        loop {
+            chunk.clear();
+            chunk.extend(stamps.by_ref().take(STAMP_CHUNK));
+            if chunk.is_empty() {
+                return;
+            }
+            let chunk = &chunk;
+            let stamp = &stamp;
+            self.cells
+                .par_chunks_mut(width * BAND_ROWS)
+                .enumerate()
+                .for_each(|(index, cells)| {
+                    let start = index * BAND_ROWS;
+                    let rows = start..start + cells.len() / width;
+                    let mut band = Band {
+                        cells,
+                        width,
+                        height,
+                        rows,
+                    };
+                    chunk.iter().for_each(|s| stamp(&mut band, s));
+                });
+        }
+    }
+
     /// Shades the buffer with [`glow_pixels`].
     fn into_pixels(self, palette: &Palette) -> Vec<u8> {
         glow_pixels(self.width, self.height, palette, &self.cells)
+    }
+}
+
+/// Rows per band in [`Glow::stamp_in_bands`].
+const BAND_ROWS: usize = 32;
+
+/// Stamps [`Glow::stamp_in_bands`] gathers before applying them, which
+/// bounds its memory however many stamps a scene has.
+const STAMP_CHUNK: usize = 1 << 16;
+
+/// The rows `rows` of a [`Glow`], which a stamp in [`Glow::stamp_in_bands`]
+/// adds to.
+struct Band<'a> {
+    cells: &'a mut [f64],
+    /// The canvas size, which stamps clip to.
+    width: usize,
+    height: usize,
+    rows: Range<usize>,
+}
+
+impl Band<'_> {
+    /// The cell of pixel `(x, y)`, which the caller keeps on the canvas and in
+    /// this band's rows.
+    fn cell(&mut self, x: usize, y: usize) -> &mut f64 {
+        &mut self.cells[(y - self.rows.start) * self.width + x]
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A stamp: a square of side `2 * reach + 1` around `(x, y)`, adding a
+    /// value whose sums depend on the order of addition.
+    type Square = (i64, i64, i64, f64);
+
+    fn squares(width: usize, height: usize) -> Vec<Square> {
+        let count = 2 * STAMP_CHUNK + 123;
+        (0..count)
+            .map(|i| {
+                let i = i as i64;
+                let x = (i * 37) % (width as i64 + 20) - 10;
+                let y = (i * 53) % (height as i64 + 20) - 10;
+                (
+                    x,
+                    y,
+                    i % 9,
+                    0.1 + 1e-3 * (i % 17) as f64 + 1e7 * (i % 3) as f64,
+                )
+            })
+            .collect()
+    }
+
+    /// Adds a square stamp to the rows of `band` it covers, clipped to the
+    /// canvas.
+    fn add_square(band: &mut Band<'_>, &(x, y, reach, amount): &Square) {
+        let (w, h) = (band.width as i64, band.height as i64);
+        let (first, end) = (band.rows.start as i64, band.rows.end as i64);
+        let rows = (y - reach).max(0).max(first)..(y + reach + 1).min(h).min(end);
+        let columns = (x - reach).max(0)..(x + reach + 1).min(w);
+        for yy in rows {
+            for xx in columns.clone() {
+                *band.cell(xx as usize, yy as usize) += amount;
+            }
+        }
+    }
+
+    #[test]
+    fn banded_stamping_matches_one_sequential_pass() {
+        let (width, height) = (70, 3 * BAND_ROWS + 5);
+        let stamps = squares(width, height);
+        let mut expected = vec![0.0; width * height];
+        let mut whole = Band {
+            cells: &mut expected,
+            width,
+            height,
+            rows: 0..height,
+        };
+        stamps
+            .iter()
+            .for_each(|stamp| add_square(&mut whole, stamp));
+        let mut glow = Glow::new(width, height);
+        glow.stamp_in_bands(stamps.iter().copied(), add_square);
+        let same = glow
+            .cells
+            .iter()
+            .zip(&expected)
+            .all(|(a, b)| a.to_bits() == b.to_bits());
+        assert!(same, "banded stamping changed a cell");
+        assert!(expected.iter().any(|&v| v != 0.0));
+    }
+
+    #[test]
+    fn empty_canvases_take_no_stamps() {
+        for (width, height) in [(0, 5), (5, 0)] {
+            let mut glow = Glow::new(width, height);
+            glow.stamp_in_bands(0..10, |_, _| panic!("no band to stamp"));
+        }
     }
 }
