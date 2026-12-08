@@ -1,0 +1,21 @@
+# OSV-Scanner reads this file for core/Cargo.lock (the file in the same
+# directory). Every ignore has an expiry date and a reason.
+#
+# The pinned scanner (2.7.0) reads `ignoreUntil`, not the newer
+# `effectiveUntil`: with `effectiveUntil` the ignore is silently not applied.
+
+# serde_json 1.0.154: both advisories need untrusted JSON. The simulacra binary
+# does not link serde_json; the engine uses it only behind the optional `json`
+# feature and in tests, on committed fixtures and scenes it serialized itself
+# (RawValue only in tests/fixtures.rs). The fix, 1.0.157, was released on
+# 2026-12-07 and is pinned once it is a week old (AGENTS.md, "New crate
+# versions"); remove these entries then.
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0649"
+ignoreUntil = 2026-12-14
+reason = "serde_json RawValue from a Map: no untrusted JSON is parsed; bump to 1.0.157 on 2026-12-14"
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0650"
+ignoreUntil = 2026-12-14
+reason = "serde_json stack overflow via RawValue: no untrusted JSON is parsed; bump to 1.0.157 on 2026-12-14"
