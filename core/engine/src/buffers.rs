@@ -103,7 +103,9 @@ mod tests {
     #[test]
     fn without_lent_buffers_nothing_is_kept() {
         return_glow(vec![1.0; 8]);
-        assert_eq!(glow(3), [0.0; 3]);
+        let cells = glow(3);
+        assert_eq!(cells, [0.0; 3]);
+        assert_eq!(cells.capacity(), 3, "a new buffer, not the returned one");
         assert!(LENT.with_borrow(Option::is_none));
     }
 
