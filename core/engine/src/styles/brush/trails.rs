@@ -3,7 +3,7 @@
 use crate::math::{Libm, py_hypot};
 use std::f64::consts::{PI, TAU};
 
-use super::Glow;
+use super::{Band, Glow};
 use crate::geometry::Point;
 use crate::noise::fbm;
 use crate::random::PyRandom;
@@ -206,33 +206,41 @@ impl Style for Ink {
     fn render(&self, target: RenderTarget<'_>) -> Vec<u8> {
         let (width, height, _, palette) = target.parts();
         let mut glow = Glow::new(width, height);
-        for &(x0, y0, x1, y1, cx, cy, brush, alpha, steps) in &self.strokes {
-            // A whole number of at most 2**40 (validated), so the cast is exact.
-            for i in 0..=steps as i64 {
-                let t = i as f64 / steps;
-                let u = 1.0 - t;
-                let px = u * u * x0 + 2.0 * u * t * cx + t * t * x1;
-                let py = u * u * y0 + 2.0 * u * t * cy + t * t * y1;
-                let radius = (brush * (1.0 - t).m_powf(0.7)).max(0.5);
-                stamp_ink(&mut glow, (px, py, radius), alpha);
-            }
-        }
+        let stamps =
+            self.strokes
+                .iter()
+                .flat_map(|&(x0, y0, x1, y1, cx, cy, brush, alpha, steps)| {
+                    // A whole number of at most 2**40 (validated), so the cast is exact.
+                    (0..=steps as i64).map(move |i| {
+                        let t = i as f64 / steps;
+                        let u = 1.0 - t;
+                        let px = u * u * x0 + 2.0 * u * t * cx + t * t * x1;
+                        let py = u * u * y0 + 2.0 * u * t * cy + t * t * y1;
+                        let radius = (brush * (1.0 - t).m_powf(0.7)).max(0.5);
+                        (px, py, radius, alpha)
+                    })
+                });
+        glow.stamp_in_bands(stamps, |band, &(px, py, radius, alpha)| {
+            stamp_ink(band, (px, py, radius), alpha);
+        });
         glow.into_pixels(palette)
     }
 }
 
 /// Stamps a Gaussian of `radius` around `(px, py)`, scaled by `alpha * 0.3`,
-/// over a square clipped to the canvas.
-fn stamp_ink(glow: &mut Glow, (px, py, radius): (f64, f64, f64), alpha: f64) {
-    let (w, h) = (glow.width as i64, glow.height as i64);
+/// over a square clipped to the canvas, on the rows of `band`.
+fn stamp_ink(band: &mut Band<'_>, (px, py, radius): (f64, f64, f64), alpha: f64) {
+    let w = band.width as i64;
+    // The band's rows lie on the canvas, so they also clip to it.
+    let (first, end) = (band.rows.start as i64, band.rows.end as i64);
     let reach = (radius * 2.0).ceil() as i64;
     let limit = (radius * 2.0) * (radius * 2.0);
-    for yy in ((py as i64) - reach).max(0)..((py as i64) + reach + 1).min(h) {
+    for yy in ((py as i64) - reach).max(first)..((py as i64) + reach + 1).min(end) {
         for xx in ((px as i64) - reach).max(0)..((px as i64) + reach + 1).min(w) {
             let (ex, ey) = (xx as f64 - px, yy as f64 - py);
             let d2 = ex * ex + ey * ey;
             if d2 <= limit {
-                *glow.cell(xx as usize, yy as usize) +=
+                *band.cell(xx as usize, yy as usize) +=
                     alpha * (-2.0 * d2 / (radius * radius)).m_exp() * 0.3;
             }
         }
