@@ -15,6 +15,7 @@ pub use constellations::Constellations;
 pub use curves::{Lissajous, Torus};
 pub use trails::{Comet, Ember, Flowfield, Ink};
 
+use crate::buffers;
 use crate::math::Libm;
 use crate::palette::Palette;
 use crate::raster::shade;
@@ -27,7 +28,7 @@ fn glow_pixels(width: usize, height: usize, palette: &Palette, glow: &[f64]) -> 
 }
 
 /// A canvas-sized intensity buffer that stamps add to, one after another in
-/// a fixed order.
+/// a fixed order; it uses the lent buffers ([`crate::with_buffers`]), if any.
 struct Glow {
     cells: Vec<f64>,
     width: usize,
@@ -37,7 +38,7 @@ struct Glow {
 impl Glow {
     fn new(width: usize, height: usize) -> Self {
         Self {
-            cells: vec![0.0; width * height],
+            cells: buffers::glow(width * height),
             width,
             height,
         }
@@ -70,6 +71,8 @@ impl Glow {
 
     /// Shades the buffer with [`glow_pixels`].
     fn into_pixels(self, palette: &Palette) -> Vec<u8> {
-        glow_pixels(self.width, self.height, palette, &self.cells)
+        let pixels = glow_pixels(self.width, self.height, palette, &self.cells);
+        buffers::return_glow(self.cells);
+        pixels
     }
 }

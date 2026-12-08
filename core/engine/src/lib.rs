@@ -11,6 +11,7 @@
 //! [`py_mod`], `py_sum`, `py_hypot`) reproduce CPython's random generator
 //! and float operations bit for bit, which keeps every seed's image.
 
+mod buffers;
 mod geometry;
 mod math;
 pub mod noise;
@@ -22,6 +23,7 @@ pub mod scenes;
 pub mod styles;
 pub mod validate;
 
+pub use buffers::{FrameBuffers, with_buffers};
 /// Floored float modulo (CPython's float `%`), for callers that reduce phases.
 pub use geometry::py_mod;
 pub use palette::{Palette, PaletteError};

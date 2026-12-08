@@ -3,8 +3,8 @@
 //! images; the exact images are pinned by the golden hashes in `core/cli/tests/golden`.
 
 use simulacra_engine::{
-    PALETTES, Palette, RenderTarget, SCENE_BUILDERS, STYLES, build_scene, palette_stops, render,
-    scene_work, seed32,
+    FrameBuffers, PALETTES, Palette, RenderTarget, SCENE_BUILDERS, STYLES, build_scene,
+    palette_stops, render, scene_work, seed32, with_buffers,
 };
 
 fn named(name: &str) -> Palette {
@@ -109,6 +109,28 @@ fn rendering_is_deterministic() {
             Shot::new(32, 24, 7).at(0.37).rgb(style, &palette),
             Shot::new(32, 24, 7).at(0.37).rgb(style, &palette),
             "{style}"
+        );
+    }
+}
+
+/// Reused buffers, left by a larger frame of another style, give the same
+/// image as fresh ones.
+#[test]
+fn reused_buffers_do_not_change_images() {
+    let palette = named("sunset");
+    let mut buffers = FrameBuffers::default();
+    let all = styles();
+    for (index, &style) in all.iter().enumerate() {
+        let previous = all[(index + all.len() - 1) % all.len()];
+        with_buffers(&mut buffers, || {
+            Shot::new(48, 36, 2).at(0.6).rgb(previous, &palette)
+        });
+        let shot = Shot::new(32, 24, 7).at(0.37);
+        let reused = with_buffers(&mut buffers, || shot.rgb(style, &palette));
+        assert_eq!(
+            reused,
+            shot.rgb(style, &palette),
+            "{style} after {previous}"
         );
     }
 }
