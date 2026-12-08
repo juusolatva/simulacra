@@ -26,7 +26,7 @@ Generate images and seamless animations from mathematical patterns, noise fields
 
 ### Prebuilt binaries
 
-Packages for Linux (x86_64, aarch64) and Windows (x86_64) are on the [Releases](https://github.com/juusolatva/simulacra/releases) page, with a `SHA256SUMS` file. Unpack one and put `simulacra` (`simulacra.exe` on Windows) somewhere on `PATH`. To check that a download was built by this repository's release workflow, run `gh attestation verify FILE --repo juusolatva/simulacra`. macOS is not a target.
+Packages for Linux (x86_64, aarch64) and Windows (x86_64) are on the [Releases](https://github.com/juusolatva/simulacra/releases) page, with a `SHA256SUMS` file. Unpack one and put `simulacra` (`simulacra.exe` on Windows) somewhere on `PATH`. The Linux packages need glibc 2.34 or newer (Ubuntu 22.04, Debian 12, RHEL 9 and later); on an older or musl-based system, build from source as below. To check that a download was built by this repository's release workflow, run `gh attestation verify FILE --repo juusolatva/simulacra`. macOS is not a target.
 
 ### With Cargo
 
