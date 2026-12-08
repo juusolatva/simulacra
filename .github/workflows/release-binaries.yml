@@ -9,7 +9,8 @@ name: Release binaries
 #
 # build:   on a native runner per target, run the portable fixtures and the
 #          CLI tests, build with `cargo install --locked`
-#          (as the README tells users to install it) and package the binary.
+#          (as the README tells users to install it), check that a Linux
+#          binary needs no glibc newer than GLIBC_BASELINE, and package it.
 # verify:  on a fresh runner, download the package as a user would, unpack it and
 #          run core/cli/tests/golden.sh: every golden workload (every style at
 #          several sizes, seeds, phases and palettes, APNG and GIF animations)
@@ -46,6 +47,10 @@ concurrency:
 env:
   # debian:trixie-slim (multi-arch index): a clean system, no Rust toolchain.
   CLEAN_IMAGE: debian:trixie-slim@sha256:a72b4433de1cf7d6bae0c4cee74d0547f58601a643b3375f070c51600d63b6b2
+  # The newest glibc the Linux binaries may need (README, "Installing"):
+  # Ubuntu 22.04, Debian 12, RHEL 9. Anything built against glibc 2.34 or
+  # later needs at least 2.34 (pthread moved into libc there).
+  GLIBC_BASELINE: '2.34'
 
 defaults:
   run:
@@ -94,6 +99,19 @@ jobs:
       # users get. cargo install uses the workspace's release profile.
       - name: Build the release binary with cargo install
         run: cargo install --locked --path core/cli --target "$TARGET" --root install
+
+      # A binary runs only on a glibc that has every symbol version it links,
+      # so a runner or toolchain upgrade could raise the requirement silently.
+      - name: Check the glibc baseline
+        if: runner.os == 'Linux'
+        run: |
+          needed=$(objdump -T install/bin/simulacra | grep -o 'GLIBC_[0-9][0-9.]*' | sed 's/^GLIBC_//' | sort -uV | tail -n 1)
+          echo "simulacra needs glibc ${needed:-(none)}; the baseline is $GLIBC_BASELINE"
+          newest=$(printf '%s\n%s\n' "$needed" "$GLIBC_BASELINE" | sort -V | tail -n 1)
+          if [ "$newest" != "$GLIBC_BASELINE" ]; then
+            echo "::error::simulacra needs glibc $needed, newer than the baseline $GLIBC_BASELINE"
+            exit 1
+          fi
 
       # tar keeps the executable bit, which artifact zips would drop.
       - name: Package
