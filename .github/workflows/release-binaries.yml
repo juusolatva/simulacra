@@ -100,12 +100,22 @@ jobs:
       - name: Build the release binary with cargo install
         run: cargo install --locked --path core/cli --target "$TARGET" --root install
 
-      # A binary runs only on a glibc that has every symbol version it links,
-      # so a runner or toolchain upgrade could raise the requirement silently.
+      # A binary runs only on a glibc that has every version it requires, so a
+      # runner or toolchain upgrade could raise the requirement silently. The
+      # version references (`objdump -p`) list them all, including ones no
+      # symbol carries, such as GLIBC_ABI_DT_RELR (glibc 2.36) for packed
+      # relocations, which `objdump -T` does not show. Any GLIBC_ version that
+      # is not a number fails the check; a static binary requires none.
       - name: Check the glibc baseline
         if: runner.os == 'Linux'
         run: |
-          needed=$(objdump -T install/bin/simulacra | grep -o 'GLIBC_[0-9][0-9.]*' | sed 's/^GLIBC_//' | sort -uV | tail -n 1)
+          versions=$(objdump -p install/bin/simulacra | awk '$NF ~ /^GLIBC_/ { print $NF }' | sort -uV)
+          other=$(printf '%s\n' "$versions" | awk '/^GLIBC_/ && !/^GLIBC_[0-9][0-9.]*$/')
+          if [ -n "$other" ]; then
+            echo "::error::simulacra requires glibc versions the check cannot place: $(printf '%s' "$other" | tr '\n' ' ')"
+            exit 1
+          fi
+          needed=$(printf '%s\n' "$versions" | sed -n 's/^GLIBC_//p' | tail -n 1)
           echo "simulacra needs glibc ${needed:-(none)}; the baseline is $GLIBC_BASELINE"
           newest=$(printf '%s\n%s\n' "$needed" "$GLIBC_BASELINE" | sort -V | tail -n 1)
           if [ "$newest" != "$GLIBC_BASELINE" ]; then
