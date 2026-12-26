@@ -27,7 +27,7 @@ awk -v main_line="$main_line" '
         file = substr($0, 4)
         gsub(/\\/, "/", file)  # Windows paths
         in_main = file ~ /(^|\/)cli\/src\/main\.rs$/
-        in_styles = index(file, "engine/src/styles/") > 0
+        in_styles = file ~ /(^|\/)engine\/src\/styles\//
         next
     }
     /^DA:/ {
