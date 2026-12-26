@@ -3,7 +3,7 @@
 //! TESTING.md, "Performance").
 //!
 //! ```text
-//! cargo run --release --manifest-path core/Cargo.toml -p simulacra_engine \
+//! cargo run --release -p simulacra_engine \
 //!     --example bench -- [--width N] [--height N] [--phase X] [--seed N] [--repeat N] \
 //!     [--palette NAME] [--styles a,b,...]
 //! ```

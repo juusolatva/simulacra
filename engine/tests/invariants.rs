@@ -1,6 +1,6 @@
 //! Properties every style keeps, checked through the engine's scene builders
 //! and the checked `render` at small sizes. They are properties, not exact
-//! images; the exact images are pinned by the golden hashes in `core/cli/tests/golden`.
+//! images; the exact images are pinned by the golden hashes in `cli/tests/golden`.
 
 use simulacra_engine::{
     FrameBuffers, PALETTES, Palette, RenderTarget, SCENE_BUILDERS, STYLES, build_scene,

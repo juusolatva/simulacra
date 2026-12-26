@@ -14,7 +14,7 @@
 {style}-160x120-f4.png    --style {style} --width 160 --height 120 --seed 5 --phase 0.8 --palette neon --frames 4 --fps 12
 {style}-150x110-f3.gif    --style {style} --width 150 --height 110 --seed -3 --phase 0.2 --palette sunset --frames 3 --fps 12
 
-# The portable fixtures' settings (core/engine/tests/fixtures): 48 x 36, seed 3,
+# The portable fixtures' settings (engine/tests/fixtures): 48 x 36, seed 3,
 # phase 0.37 and each fixture's own palette, which cycle through all 24
 # built-in palettes. golden_pixels.rs checks these frames against the
 # fixtures' hashes.

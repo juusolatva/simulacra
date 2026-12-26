@@ -1,15 +1,15 @@
 #!/bin/sh
-# Checks an LCOV report from core/coverage.sh so that coverage which silently
+# Checks an LCOV report from coverage.sh so that coverage which silently
 # stopped contributing fails CI instead of only lowering the figure:
 #
 #   - every DA line is well formed;
 #   - the binary's main() (the line holding `let args = Args::parse();` in
-#     core/cli/src/main.rs) has a hit: only the binary, run by the CLI
+#     cli/src/main.rs) has a hit: only the binary, run by the CLI
 #     integration tests, executes it, so a miss means its instrumentation was
 #     lost;
-#   - something under core/engine/src/styles has a hit (the shaders).
+#   - something under engine/src/styles has a hit (the shaders).
 #
-# Usage: sh core/check_lcov.sh LCOV_FILE. POSIX sh and awk.
+# Usage: sh check_lcov.sh LCOV_FILE. POSIX sh and awk.
 set -eu
 
 [ $# -eq 1 ] || { echo "usage: check_lcov.sh LCOV_FILE" >&2; exit 2; }
@@ -26,8 +26,8 @@ awk -v main_line="$main_line" '
     /^SF:/ {
         file = substr($0, 4)
         gsub(/\\/, "/", file)  # Windows paths
-        in_main = file ~ /core\/cli\/src\/main\.rs$/
-        in_styles = index(file, "core/engine/src/styles/") > 0
+        in_main = file ~ /(^|\/)cli\/src\/main\.rs$/
+        in_styles = file ~ /(^|\/)engine\/src\/styles\//
         next
     }
     /^DA:/ {
@@ -42,7 +42,7 @@ awk -v main_line="$main_line" '
     }
     END {
         if (!main_hit) { print "the binary'"'"'s main() has no hits: its instrumentation was lost"; failed = 1 }
-        if (!styles_hit) { print "no hits in core/engine/src/styles"; failed = 1 }
+        if (!styles_hit) { print "no hits in engine/src/styles"; failed = 1 }
         exit failed
     }
 ' "$report"

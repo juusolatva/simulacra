@@ -11,16 +11,15 @@
 # its hits, or the shaders', are missing from the report.
 set -euo pipefail
 
-cd "$(dirname "$0")/.."
-manifest=core/Cargo.toml
+cd "$(dirname "$0")"
 
-source <(cargo llvm-cov show-env --sh --manifest-path "$manifest")
-cargo llvm-cov clean --workspace --manifest-path "$manifest"
+source <(cargo llvm-cov show-env --sh)
+cargo llvm-cov clean --workspace
 
 # The workspace, and the engine's portable fixtures (feature json).
-cargo test --locked --manifest-path "$manifest"
-cargo test --locked --manifest-path "$manifest" -p simulacra_engine --features json
+cargo test --locked
+cargo test --locked -p simulacra_engine --features json
 
-cargo llvm-cov report --manifest-path "$manifest" --lcov --output-path lcov.info
-cargo llvm-cov report --manifest-path "$manifest" --summary-only
-sh core/check_lcov.sh lcov.info
+cargo llvm-cov report --lcov --output-path lcov.info
+cargo llvm-cov report --summary-only
+sh check_lcov.sh lcov.info

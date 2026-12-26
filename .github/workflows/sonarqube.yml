@@ -37,13 +37,13 @@ jobs:
           tool: cargo-llvm-cov@0.9.1
           fallback: none
 
-      # One step, because core/coverage.sh sources `cargo llvm-cov show-env` into its
+      # One step, because coverage.sh sources `cargo llvm-cov show-env` into its
       # own shell. It runs the workspace tests (the CLI integration tests run an
       # instrumented binary) and the engine's portable fixtures, writes lcov.info,
       # and fails if check_lcov.sh finds no hits in the binary's main() or in the
       # shaders, so coverage that stopped contributing fails the step.
       - name: Test with Rust coverage
-        run: core/coverage.sh
+        run: ./coverage.sh
 
       - uses: SonarSource/sonarqube-scan-action@d209202bc7d53ff1cc128f7f907dac145c9d6ae9 # v8.3.0
         env:
