@@ -12,14 +12,14 @@ name: Release binaries
 #          (as the README tells users to install it), check that a Linux
 #          binary needs no glibc newer than GLIBC_BASELINE, and package it.
 # verify:  on a fresh runner, download the package as a user would, unpack it and
-#          run core/cli/tests/golden.sh: every golden workload (every style at
+#          run cli/tests/golden.sh: every golden workload (every style at
 #          several sizes, seeds, phases and palettes, APNG and GIF animations)
-#          must hash as committed in core/cli/tests/golden/SHA256SUMS. Every
+#          must hash as committed in cli/tests/golden/SHA256SUMS. Every
 #          target is held to the same hashes, so they all render identically.
 #          On Linux the binary runs in a clean container image with no Rust
 #          toolchain; the runner needs none either (the checker is POSIX sh).
 # tag:     (tags only) the tag must be `v` + the crate version in
-#          core/Cargo.toml, on a commit that is on main.
+#          Cargo.toml, on a commit that is on main.
 # release: (tags only) after every target verified: names the packages after
 #          the version, writes SHA256SUMS, attests their build provenance
 #          (`gh attestation verify FILE --repo OWNER/simulacra`) and creates a
@@ -30,11 +30,17 @@ on:
     # Path filters do not apply to tag pushes, so every v* tag runs.
     tags: ['v*']
     paths:
-      - 'core/**'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - 'cli/**'
+      - 'engine/**'
       - '.github/workflows/release-binaries.yml'
   pull_request:
     paths:
-      - 'core/**'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - 'cli/**'
+      - 'engine/**'
       - '.github/workflows/release-binaries.yml'
   workflow_dispatch:
 
@@ -89,16 +95,16 @@ jobs:
           fi
 
       - name: Portable fixtures
-        run: cargo test --locked --manifest-path core/Cargo.toml -p simulacra_engine --features json
+        run: cargo test --locked -p simulacra_engine --features json
 
       - name: CLI tests
-        run: cargo test --locked --manifest-path core/Cargo.toml -p simulacra_cli
+        run: cargo test --locked -p simulacra_cli
 
       # Built the way the README tells users to install it (cargo install with
       # --locked), so the binary the jobs below check is the one
       # users get. cargo install uses the workspace's release profile.
       - name: Build the release binary with cargo install
-        run: cargo install --locked --path core/cli --target "$TARGET" --root install
+        run: cargo install --locked --path cli --target "$TARGET" --root install
 
       # A binary runs only on a glibc that has every version it requires, so a
       # runner or toolchain upgrade could raise the requirement silently. The
@@ -187,7 +193,7 @@ jobs:
         run: |
           binary=dist/simulacra
           if [ "$RUNNER_OS" = Windows ]; then binary=dist/simulacra.exe; fi
-          sh core/cli/tests/golden.sh check "$binary" \
+          sh cli/tests/golden.sh check "$binary" \
             ${CONTAINER:+--container "$CLEAN_IMAGE"}
 
   tag:
@@ -206,9 +212,9 @@ jobs:
       # and comes from reviewed code on main.
       - name: The tag is the crate version, on main
         run: |
-          version=$(sed -n 's/^version = "\(.*\)"$/\1/p' core/Cargo.toml | head -n 1)
+          version=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -n 1)
           if [ "$GITHUB_REF_NAME" != "v$version" ]; then
-            echo "tag $GITHUB_REF_NAME is not v$version, the version in core/Cargo.toml" >&2
+            echo "tag $GITHUB_REF_NAME is not v$version, the version in Cargo.toml" >&2
             exit 1
           fi
           if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then

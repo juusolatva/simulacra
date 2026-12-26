@@ -5,44 +5,43 @@ Automated tests run in CI on every pull request (see "CI" in [`AGENTS.md`](AGENT
 Commands run from the repository root. Shorthand used below:
 
 ```bash
-M="--manifest-path core/Cargo.toml"
-B=core/target/release/simulacra   # after cargo build --release $M -p simulacra_cli
+B=target/release/simulacra   # after cargo build --release -p simulacra_cli
 ```
 
 ## Automated tests
 
 ```bash
-cargo test $M
-cargo clippy $M --all-targets -- -D warnings
-cargo test $M -p simulacra_engine --features json   # also the portable fixtures and scene validation
-cargo clippy $M -p simulacra_engine --all-targets --features json -- -D warnings
+cargo test
+cargo clippy --all-targets -- -D warnings
+cargo test -p simulacra_engine --features json   # also the portable fixtures and scene validation
+cargo clippy -p simulacra_engine --all-targets --features json -- -D warnings
 ```
 
 `fixtures.rs` and `validation.rs` need the engine's `json` feature (scenes load from JSON), so a plain `cargo test` neither runs nor lints them; CI runs both forms.
 
-- **Unit tests:** noise, palettes, scene validation, and the ports of CPython's `hypot` and `random.Random` (`core/engine/tests/py_random.rs` replays the CPython sequences in `random_reference.json`).
-- **Invariants** (`core/engine/tests/invariants.rs`): every style uses a wide palette range, moves and loops seamlessly, accepts huge phases and tiny canvases, stays well within the work limit up to 4K, and draws waves below the Nyquist limit.
-- **Scene validation** (`core/engine/tests/validation.rs`, `--features json`): every number in every fixture scene set to 1e300 must be refused (except a looping-noise phase, which any finite value may take), and each structural rule and work limit has a malformed-scene case.
-- **Program behavior** (`core/cli/tests/cli.rs`): options, messages, exit statuses, failed writes, and the decoded PNG, APNG and GIF output.
+- **Unit tests:** noise, palettes, scene validation, and the ports of CPython's `hypot` and `random.Random` (`engine/tests/py_random.rs` replays the CPython sequences in `random_reference.json`).
+- **Invariants** (`engine/tests/invariants.rs`): every style uses a wide palette range, moves and loops seamlessly, accepts huge phases and tiny canvases, stays well within the work limit up to 4K, and draws waves below the Nyquist limit.
+- **Scene validation** (`engine/tests/validation.rs`, `--features json`): every number in every fixture scene set to 1e300 must be refused (except a looping-noise phase, which any finite value may take), and each structural rule and work limit has a malformed-scene case.
+- **Program behavior** (`cli/tests/cli.rs`): options, messages, exit statuses, failed writes, and the decoded PNG, APNG and GIF output.
 
 ### Portable fixtures
 
-`core/engine/tests/fixtures/` holds one scene per style at 48 × 36 with the SHA-256 of the image it renders. `fixtures.rs` (`--features json`) renders them and also builds each scene from scratch with `build_scene`. After a deliberate change to a style, regenerate the changed fixtures with the ignored `bless_fixtures` test, run on its own, then run the fixture tests again:
+`engine/tests/fixtures/` holds one scene per style at 48 × 36 with the SHA-256 of the image it renders. `fixtures.rs` (`--features json`) renders them and also builds each scene from scratch with `build_scene`. After a deliberate change to a style, regenerate the changed fixtures with the ignored `bless_fixtures` test, run on its own, then run the fixture tests again:
 
 ```bash
-cargo test $M -p simulacra_engine --features json --test fixtures -- --ignored --exact bless_fixtures
+cargo test -p simulacra_engine --features json --test fixtures -- --ignored --exact bless_fixtures
 ```
 
 ### Golden hashes
 
-`core/cli/tests/golden/` holds 343 renders of the program (every style at several sizes, seeds, phases and palettes, APNG and GIF animations): each file's hash in `SHA256SUMS` and each decoded frame's in `PIXELS`. Build the binary and check both:
+`cli/tests/golden/` holds 343 renders of the program (every style at several sizes, seeds, phases and palettes, APNG and GIF animations): each file's hash in `SHA256SUMS` and each decoded frame's in `PIXELS`. Build the binary and check both:
 
 ```bash
-cargo build --release $M -p simulacra_cli
+cargo build --release -p simulacra_cli
 DIR=$(mktemp -d)/golden   # golden.sh creates it; it must be empty or missing
-sh core/cli/tests/golden.sh check "$B" --keep "$DIR"
-SIMULACRA_GOLDEN_OUT="$DIR" cargo test --release $M -p simulacra_cli --test golden_pixels -- --ignored
-sh core/cli/tests/golden_selftest.sh   # tests golden.sh itself against a stub binary
+sh cli/tests/golden.sh check "$B" --keep "$DIR"
+SIMULACRA_GOLDEN_OUT="$DIR" cargo test --release -p simulacra_cli --test golden_pixels -- --ignored
+sh cli/tests/golden_selftest.sh   # tests golden.sh itself against a stub binary
 ```
 
 `golden.sh check` leaves the rendered files in the `--keep` directory even when a hash differs, so the pixel test can still run on them. `--container IMAGE` runs the binary inside a Docker image.
@@ -54,7 +53,7 @@ Re-blessing, in this order:
 
 ### Coverage
 
-`core/coverage.sh` collects line coverage the way CI does (it needs [cargo-llvm-cov](https://github.com/taiki-e/cargo-llvm-cov) and `rustup component add llvm-tools-preview`), writes `lcov.info` and runs `core/check_lcov.sh`, which fails if the binary's or the shaders' coverage went missing.
+`coverage.sh` collects line coverage the way CI does (it needs [cargo-llvm-cov](https://github.com/taiki-e/cargo-llvm-cov) and `rustup component add llvm-tools-preview`), writes `lcov.info` and runs `check_lcov.sh`, which fails if the binary's or the shaders' coverage went missing.
 
 ## Manual checks
 
@@ -99,7 +98,7 @@ Expect 24 frames at 256 × 256 and no errors, and an animation that plays and lo
 Compare against a fresh run of `main` on the same machine, not against older numbers:
 
 ```bash
-cargo run --release $M -p simulacra_engine --example bench -- --width 1920 --height 1080 --repeat 3
+cargo run --release -p simulacra_engine --example bench -- --width 1920 --height 1080 --repeat 3
 hyperfine --warmup 1 "$B --style ink --width 1920 --height 1080 --out /tmp/ink.png"
 ```
 
@@ -114,9 +113,9 @@ After the release workflow drafts a release (see "Releasing" in [`AGENTS.md`](AG
 
    ```bash
    mkdir -p dist && tar -xzf simulacra-X.Y.Z-x86_64-unknown-linux-gnu.tar.gz -C dist   # outside the checkout
-   sh core/cli/tests/golden.sh check dist/simulacra --container debian:trixie-slim
+   sh cli/tests/golden.sh check dist/simulacra --container debian:trixie-slim
    ```
 
 3. **Windows, clean machine:** on a machine or VM without Rust, Python or developer tools, download the zip through a browser, unpack it, and note what Windows SmartScreen shows when `simulacra.exe` is first run. Run `simulacra.exe --version` and a few renders, still and animated.
-4. **Windows, golden check (optional):** CI's verify job already ran the golden check on the package on a fresh Windows runner. To repeat it, use a Windows machine with Git Bash (not the clean one): unpack the zip into a directory outside the checkout and run `sh core/cli/tests/golden.sh check DIR/simulacra.exe` from the checkout of the tagged commit.
+4. **Windows, golden check (optional):** CI's verify job already ran the golden check on the package on a fresh Windows runner. To repeat it, use a Windows machine with Git Bash (not the clean one): unpack the zip into a directory outside the checkout and run `sh cli/tests/golden.sh check DIR/simulacra.exe` from the checkout of the tagged commit.
 5. Open a few rendered PNG, APNG and GIF files in the platform's default viewer.

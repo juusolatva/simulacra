@@ -12,9 +12,9 @@
 //! the fixtures while it writes them, and then the normal tests:
 //!
 //! ```text
-//! cargo test --manifest-path core/Cargo.toml -p simulacra_engine --features json \
+//! cargo test -p simulacra_engine --features json \
 //!     --test fixtures -- --ignored --exact bless_fixtures
-//! cargo test --manifest-path core/Cargo.toml -p simulacra_engine --features json --test fixtures
+//! cargo test -p simulacra_engine --features json --test fixtures
 //! ```
 //!
 //! It rewrites only a fixture that is missing or does not parse, whose
@@ -460,7 +460,7 @@ fn bless_into(dir: &Path) -> Vec<String> {
 }
 
 #[test]
-#[ignore = "rewrites the fixtures; run alone: cargo test --manifest-path core/Cargo.toml -p simulacra_engine --features json --test fixtures -- --ignored --exact bless_fixtures"]
+#[ignore = "rewrites the fixtures; run alone: cargo test -p simulacra_engine --features json --test fixtures -- --ignored --exact bless_fixtures"]
 fn bless_fixtures() {
     let rewritten = bless_into(&fixture_dir());
     println!("blessed {} fixture(s): {rewritten:?}", rewritten.len());

@@ -1,4 +1,4 @@
-# OSV-Scanner reads this file for core/Cargo.lock (the file in the same
+# OSV-Scanner reads this file for Cargo.lock (the file in the same
 # directory). Every ignore has an expiry date and a reason.
 #
 # The pinned scanner (2.7.0) reads `ignoreUntil`, not the newer

@@ -4,7 +4,7 @@
 [![Quality Gate Status](https://sonarcloud.io/api/project_badges/measure?project=juusolatva_abstract-art&metric=alert_status)](https://sonarcloud.io/summary/new_code?id=juusolatva_abstract-art)
 [![CodeScene Average Code Health](https://codescene.io/projects/88710/status-badges/average-code-health)](https://codescene.io/projects/88710)
 [![Coverage](https://sonarcloud.io/api/project_badges/measure?project=juusolatva_abstract-art&metric=coverage)](https://sonarcloud.io/summary/overall?id=juusolatva_abstract-art)
-[![Rust](https://img.shields.io/badge/rust-2024%20edition-orange?logo=rust)](core/Cargo.toml)
+[![Rust](https://img.shields.io/badge/rust-2024%20edition-orange?logo=rust)](Cargo.toml)
 
 Generate images and seamless animations from mathematical patterns, noise fields, simulated physical processes, and seeded randomness. Some styles are purely abstract (plasma, op art, strange attractors); others are stylized representations of real phenomena, such as a lunar surface, a black hole, a supernova remnant, paper marbling, or Chladni figures. `simulacra` is a single command-line program written in Rust, with **48 styles**, **24 palettes**, static PNG output, and looping animated output as APNG or GIF. It renders in parallel on every processor core.
 
@@ -36,7 +36,7 @@ Install from this repository (it is not published on crates.io):
 cargo install --locked --git https://github.com/juusolatva/simulacra simulacra_cli
 ```
 
-From a clone, `cargo install --locked --path core/cli` does the same. Cargo puts `simulacra` in `~/.cargo/bin`, which the Rust installer adds to `PATH`.
+From a clone, `cargo install --locked --path cli` does the same. Cargo puts `simulacra` in `~/.cargo/bin`, which the Rust installer adds to `PATH`.
 
 - **Rust:** a recent stable toolchain from [rustup](https://rustup.rs); run `rustup update` if an older one fails to build (the crates use the 2024 edition).
 - **Linux:** Rust needs a C linker; on Debian and Ubuntu, `sudo apt install build-essential`.
@@ -44,7 +44,7 @@ From a clone, `cargo install --locked --path core/cli` does the same. Cargo puts
 - **`--locked`** builds with the dependency versions in `Cargo.lock`, the ones CI tests.
 - **Updating and removing:** run the install command again to update to the latest commit on `main`, and `cargo uninstall simulacra_cli` to remove it.
 
-`simulacra --version` prints the crate version. To build without installing, run `cargo build --release --manifest-path core/Cargo.toml -p simulacra_cli` and use `core/target/release/simulacra`.
+`simulacra --version` prints the crate version. To build without installing, run `cargo build --release -p simulacra_cli` and use `target/release/simulacra`.
 
 ## Quick start
 
@@ -248,9 +248,10 @@ The program refuses, before rendering, a frame over 100 million pixels or with a
 
 | File | Purpose |
 | --- | --- |
-| [`core/`](core) | Cargo workspace: `engine` (package `simulacra_engine`, the renderer: scenes, shaders, palettes, noise) and `cli` (package `simulacra_cli`, the `simulacra` program with its PNG, APNG and GIF writers). |
-| [`core/engine/tests/fixtures/`](core/engine/tests/fixtures) | One scene per style with the hash of its image. |
-| [`core/cli/tests/golden/`](core/cli/tests/golden) | The golden workloads and their file and pixel hashes; `golden.sh` checks and blesses them. |
+| [`engine/`](engine) | Package `simulacra_engine`, the renderer: scenes, shaders, palettes, noise. |
+| [`cli/`](cli) | Package `simulacra_cli`, the `simulacra` program with its PNG, APNG and GIF writers. |
+| [`engine/tests/fixtures/`](engine/tests/fixtures) | One scene per style with the hash of its image. |
+| [`cli/tests/golden/`](cli/tests/golden) | The golden workloads and their file and pixel hashes; `golden.sh` checks and blesses them. |
 | [`.github/workflows/`](.github/workflows) | CI: tests and Clippy, the golden check, release builds for Linux and Windows, SonarQube Cloud with coverage, OSV-Scanner. |
 | [`TESTING.md`](TESTING.md) | Automated tests and the manual checks. |
 | [`AGENTS.md`](AGENTS.md) | Architecture, conventions, CI, releasing and known issues, for contributors and coding agents. |
