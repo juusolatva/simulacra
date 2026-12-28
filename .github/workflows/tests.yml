@@ -6,6 +6,10 @@ on:
     branches: [main]
   pull_request:
   merge_group:
+  # Weekly, so a new stable toolchain or runner image that breaks the build, a
+  # lint or a hash shows up without a push.
+  schedule:
+    - cron: '20 15 * * 6'
   workflow_dispatch:
 
 permissions: {}
