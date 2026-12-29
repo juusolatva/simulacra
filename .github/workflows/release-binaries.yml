@@ -11,8 +11,9 @@ name: Release binaries
 #          CLI tests, build with `cargo install --locked`
 #          (as the README tells users to install it), check that a Linux
 #          binary needs no glibc newer than GLIBC_BASELINE, and package it.
-# verify:  on a fresh runner, download the package as a user would, unpack it and
-#          run cli/tests/golden.sh: every golden workload (every style at
+# verify:  on a fresh runner, download the package as a user would, unpack it,
+#          check that `--version` prints the version in Cargo.toml and run
+#          cli/tests/golden.sh: every golden workload (every style at
 #          several sizes, seeds, phases and palettes, APNG and GIF animations)
 #          must hash as committed in cli/tests/golden/SHA256SUMS. Every
 #          target is held to the same hashes, so they all render identically.
@@ -24,7 +25,8 @@ name: Release binaries
 #          the version, attests their build provenance (`gh attestation
 #          verify FILE --repo OWNER/simulacra`), writes a .sha256 file for
 #          each and creates a draft release with generated notes and the
-#          packages and .sha256 files attached.
+#          packages and .sha256 files attached. This job can write to the
+#          repository and sign attestations, so it never runs a built binary.
 on:
   push:
     branches: [main]
@@ -186,6 +188,19 @@ jobs:
           fi
           ls -l dist
 
+      # Here and not in the release job, whose token can write to the repository.
+      # The tag job holds the tag to the same version.
+      - name: The binary reports the version
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -n 1)
+          binary=dist/simulacra
+          if [ "$RUNNER_OS" = Windows ]; then binary=dist/simulacra.exe; fi
+          reported=$("$binary" --version)
+          if [ -z "$version" ] || [ "$reported" != "simulacra $version" ]; then
+            echo "the binary reports '$reported', not 'simulacra $version'" >&2
+            exit 1
+          fi
+
       - name: Show the dynamic libraries the binary needs
         if: runner.os == 'Linux'
         run: ldd dist/simulacra
@@ -252,18 +267,6 @@ jobs:
           count=$(find release -type f | wc -l)
           if [ "$count" -ne 3 ]; then
             echo "expected 3 packages, found $count" >&2
-            exit 1
-          fi
-
-      # The verified x86_64 Linux package must print the tagged version.
-      - name: The binary reports the version
-        run: |
-          version=${GITHUB_REF_NAME#v}
-          mkdir check
-          tar -xzf "release/simulacra-$version-x86_64-unknown-linux-gnu.tar.gz" -C check
-          reported=$(check/simulacra --version)
-          if [ "$reported" != "simulacra $version" ]; then
-            echo "the binary reports '$reported', not 'simulacra $version'" >&2
             exit 1
           fi
 
