@@ -20,8 +20,8 @@ use std::sync::{Mutex, MutexGuard, PoisonError, mpsc};
 
 use clap::{ArgGroup, Parser};
 use simulacra_engine::{
-    FrameBuffers, PALETTES, Palette, RenderTarget, SCENE_BUILDERS, build_scene, palette_stops,
-    py_mod, render, seed32, with_buffers,
+    FrameBuffers, MAX_STOPS, PALETTES, Palette, RenderTarget, SCENE_BUILDERS, build_scene,
+    palette_stops, py_mod, render, seed32, with_buffers,
 };
 
 /// The most pixels a frame may have unless
@@ -126,7 +126,7 @@ struct Args {
     /// Built-in palette (see --list-palettes)
     #[arg(long, default_value = "deep", value_parser = palette_name)]
     palette: String,
-    /// Custom palette: two or more comma-separated hex colors from dark to
+    /// Custom palette: 2 to 256 comma-separated hex colors from dark to
     /// light, e.g. 0c061c,5814a8,ff8800 (quote values starting with #)
     #[arg(long, value_name = "HEX,HEX,...", value_parser = parse_hex_palette)]
     palette_stops: Option<Stops>,
@@ -199,10 +199,13 @@ fn fps(text: &str) -> Result<u16, String> {
 }
 
 /// A custom palette: comma-separated `rrggbb` or `rgb` colors, each
-/// with an optional leading `#`; at least two.
+/// with an optional leading `#`; at least two and at most [`MAX_STOPS`].
 fn parse_hex_palette(text: &str) -> Result<Stops, String> {
     let mut stops = Vec::new();
     for item in text.split(',') {
+        if stops.len() == MAX_STOPS {
+            return Err(format!("a palette can have at most {MAX_STOPS} colors"));
+        }
         let item = item.trim();
         let digits = item.strip_prefix('#').unwrap_or(item);
         let valid = matches!(digits.len(), 3 | 6) && digits.bytes().all(|b| b.is_ascii_hexdigit());

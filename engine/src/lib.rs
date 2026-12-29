@@ -26,7 +26,7 @@ pub mod validate;
 pub use buffers::{FrameBuffers, with_buffers};
 /// Floored float modulo (CPython's float `%`), for callers that reduce phases.
 pub use geometry::py_mod;
-pub use palette::{Palette, PaletteError};
+pub use palette::{MAX_STOPS, Palette, PaletteError};
 pub use palettes::{PALETTES, palette_stops};
 pub use random::PyRandom;
 #[cfg(feature = "json")]
@@ -188,6 +188,11 @@ macro_rules! style_deserialize {
         /// panic (an index out of range) or run for a very long time (a huge
         /// iteration count).
         ///
+        /// Nothing limits the size of the input either: the scene's lists take
+        /// memory in proportion to it before [`render`] can check anything, so
+        /// limit the size of untrusted input first, as `scene_from_json`
+        /// does (16 MiB).
+        ///
         /// # Errors
         ///
         /// Fails if `style` is not in [`STYLES`] or the data does not match its
@@ -212,16 +217,31 @@ macro_rules! style_deserialize {
 #[cfg(feature = "serde")]
 for_each_style!(style_deserialize);
 
+/// The longest text [`scene_from_json`] reads: 16 MiB. A parsed scene takes
+/// memory in proportion to its text, so this bounds both. Built-in scenes stay
+/// below 1 MB up to 10,000 x 10,000 pixels; only a few styles on extreme
+/// strips need more than the limit (`mosaic` at 100,000 x 100 takes 78 MB).
+#[cfg(feature = "json")]
+pub const MAX_SCENE_JSON_BYTES: usize = 16 << 20;
+
 /// Reads the scene for `style` from JSON text; see [`deserialize_scene`],
 /// including why it must be rendered with [`render`]. Floats are
-/// parsed exactly (`serde_json`'s `float_roundtrip`).
+/// parsed exactly (`serde_json`'s `float_roundtrip`). A trusted scene longer
+/// than [`MAX_SCENE_JSON_BYTES`] can be read with [`deserialize_scene`].
 ///
 /// # Errors
 ///
-/// Fails if the JSON is malformed, `style` is unknown or the data does not
+/// Fails if the text is longer than [`MAX_SCENE_JSON_BYTES`] (before parsing
+/// any of it), the JSON is malformed, `style` is unknown or the data does not
 /// match its scene.
 #[cfg(feature = "json")]
 pub fn scene_from_json(style: &str, json: &str) -> Result<Box<dyn Style>, serde_json::Error> {
+    if json.len() > MAX_SCENE_JSON_BYTES {
+        return Err(serde::de::Error::custom(format_args!(
+            "scene JSON is {} bytes; the limit is {MAX_SCENE_JSON_BYTES}",
+            json.len()
+        )));
+    }
     let mut deserializer = serde_json::Deserializer::from_str(json);
     let scene = deserialize_scene(style, &mut deserializer)?;
     deserializer.end()?;
@@ -297,6 +317,22 @@ mod tests {
         assert!(missing.is_err(), "missing field");
         let trailing = super::scene_from_json("drift", r#"{"phase": 0.0} 1"#);
         assert!(trailing.is_err(), "trailing data");
+    }
+
+    #[cfg(feature = "json")]
+    #[test]
+    fn json_scenes_over_the_size_limit_are_refused() {
+        use super::{MAX_SCENE_JSON_BYTES, scene_from_json};
+        // Trailing spaces are valid JSON, so only the length differs.
+        let mut json = String::from(r#"{"phase": 0.25}"#);
+        json.extend(std::iter::repeat_n(' ', MAX_SCENE_JSON_BYTES - json.len()));
+        assert!(scene_from_json("drift", &json).is_ok(), "at the limit");
+        json.push(' ');
+        let err = scene_from_json("drift", &json).err().expect("too long");
+        assert_eq!(
+            err.to_string(),
+            "scene JSON is 16777217 bytes; the limit is 16777216"
+        );
     }
 
     /// serde_json without `float_roundtrip` parses `significand / 10**k` with a
