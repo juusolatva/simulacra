@@ -175,29 +175,13 @@ macro_rules! style_names {
 
 for_each_style!(style_names);
 
-#[cfg(feature = "serde")]
+#[cfg(feature = "json")]
 macro_rules! style_deserialize {
     ($($name:literal => $scene:path),* $(,)?) => {
-        /// Reads the scene for `style` from any serde format. The fields are
-        /// those of the style's scene struct; unknown fields are ignored.
-        ///
-        /// Only the types are checked here, not that the data is consistent:
-        /// render the scene with [`render`], which validates it against the
-        /// canvas and palette first ([`validate_scene`]). Calling
-        /// [`Style::render`] directly on a scene from an untrusted source can
-        /// panic (an index out of range) or run for a very long time (a huge
-        /// iteration count).
-        ///
-        /// Nothing limits the size of the input either: the scene's lists take
-        /// memory in proportion to it before [`render`] can check anything, so
-        /// limit the size of untrusted input first, as `scene_from_json`
-        /// does (16 MiB).
-        ///
-        /// # Errors
-        ///
-        /// Fails if `style` is not in [`STYLES`] or the data does not match its
-        /// scene.
-        pub fn deserialize_scene<'de, D>(style: &str, deserializer: D) -> Result<Box<dyn Style>, D::Error>
+        /// Reads the scene for `style` from a serde deserializer. Private,
+        /// since the scene's lists take memory in proportion to the input and
+        /// only the caller can limit that; [`scene_from_json`] does.
+        fn deserialize_scene<'de, D>(style: &str, deserializer: D) -> Result<Box<dyn Style>, D::Error>
         where
             D: serde::Deserializer<'de>,
         {
@@ -214,26 +198,33 @@ macro_rules! style_deserialize {
     };
 }
 
-#[cfg(feature = "serde")]
+#[cfg(feature = "json")]
 for_each_style!(style_deserialize);
 
 /// The longest text [`scene_from_json`] reads: 16 MiB. A parsed scene takes
-/// memory in proportion to its text, so this bounds both. Built-in scenes stay
+/// memory in proportion to its text, so this bounds both (the worst case, a
+/// list of millions of empty lists, took about 130 MB). Built-in scenes stay
 /// below 1 MB up to 10,000 x 10,000 pixels; only a few styles on extreme
 /// strips need more than the limit (`mosaic` at 100,000 x 100 takes 78 MB).
 #[cfg(feature = "json")]
 pub const MAX_SCENE_JSON_BYTES: usize = 16 << 20;
 
-/// Reads the scene for `style` from JSON text; see [`deserialize_scene`],
-/// including why it must be rendered with [`render`]. Floats are
-/// parsed exactly (`serde_json`'s `float_roundtrip`). A trusted scene longer
-/// than [`MAX_SCENE_JSON_BYTES`] can be read with [`deserialize_scene`].
+/// Reads the scene for `style` from JSON text. The fields are those of the
+/// style's scene struct; unknown fields are ignored. Floats are parsed exactly
+/// (`serde_json`'s `float_roundtrip`).
+///
+/// Only the size and the types are checked here, not that the data is
+/// consistent: render the scene with [`render`], which validates it against
+/// the canvas and palette first ([`validate_scene`]). Calling
+/// [`Style::render`] directly on a scene from an untrusted source can panic
+/// (an index out of range) or run for a very long time (a huge iteration
+/// count).
 ///
 /// # Errors
 ///
 /// Fails if the text is longer than [`MAX_SCENE_JSON_BYTES`] (before parsing
-/// any of it), the JSON is malformed, `style` is unknown or the data does not
-/// match its scene.
+/// any of it), the JSON is malformed, `style` is not in
+/// [`STYLES`] or the data does not match its scene.
 #[cfg(feature = "json")]
 pub fn scene_from_json(style: &str, json: &str) -> Result<Box<dyn Style>, serde_json::Error> {
     if json.len() > MAX_SCENE_JSON_BYTES {
