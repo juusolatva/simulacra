@@ -492,6 +492,12 @@ fn palette_stops_render_like_the_built_in_palette() {
         .concat(),
     );
     assert!(out.status.success(), "{}", stderr(&out));
+    let most = vec!["fff"; 256].join(",");
+    let out = run_in(
+        &dir,
+        &[&small[..], &["--palette-stops", &most, "--out", "most.png"]].concat(),
+    );
+    assert!(out.status.success(), "{}", stderr(&out));
 }
 
 #[test]
@@ -605,10 +611,12 @@ fn refused_numbers_exit_2_with_their_message() {
 
 #[test]
 fn refused_names_and_combinations_exit_2_with_their_message() {
+    let too_many = vec!["fff"; 257].join(",");
     assert_refused(
         "refused-names",
         &[
             (&["--palette-stops", "ff0000"], "at least two colors"),
+            (&["--palette-stops", &too_many], "at most 256 colors"),
             (&["--style", "no-such-style"], "no-such-style"),
             (&["--seed", "3", "--random-seed"], "cannot be used with"),
         ],

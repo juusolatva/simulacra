@@ -21,9 +21,10 @@ name: Release binaries
 # tag:     (tags only) the tag must be `v` + the crate version in
 #          Cargo.toml, on a commit that is on main.
 # release: (tags only) after every target verified: names the packages after
-#          the version, writes SHA256SUMS, attests their build provenance
-#          (`gh attestation verify FILE --repo OWNER/simulacra`) and creates a
-#          draft release with generated notes and the packages attached.
+#          the version, attests their build provenance (`gh attestation
+#          verify FILE --repo OWNER/simulacra`), writes a .sha256 file for
+#          each and creates a draft release with generated notes and the
+#          packages and .sha256 files attached.
 on:
   push:
     branches: [main]
@@ -266,15 +267,19 @@ jobs:
             exit 1
           fi
 
-      - name: Checksums
-        run: |
-          cd release
-          sha256sum simulacra-* > SHA256SUMS
-          cat SHA256SUMS
-
+      # Before the checksums, so the glob matches only the packages.
       - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
           subject-path: release/simulacra-*
+
+      # One <package>.sha256 per package, in sha256sum -c format.
+      - name: Checksums
+        run: |
+          cd release
+          for package in simulacra-*; do
+            sha256sum "$package" > "$package.sha256"
+            cat "$package.sha256"
+          done
 
       - name: Create the draft release
         env:

@@ -2,6 +2,11 @@
 
 use std::fmt;
 
+/// The most stops a [`Palette`] may have. [`Palette::color`] searches the stops
+/// in order for every pixel, so an unbounded list would make rendering
+/// arbitrarily slow without counting towards the scene's work limit.
+pub const MAX_STOPS: usize = 256;
+
 /// Color stops, interpolated by [`Palette::color`]. Channels are integers and
 /// are clamped to 0..=255 only when a color is produced.
 pub struct Palette {
@@ -13,12 +18,18 @@ pub struct Palette {
 pub enum PaletteError {
     /// The palette had no stops.
     Empty,
+    /// The palette had more than [`MAX_STOPS`] stops.
+    TooMany { found: usize },
 }
 
 impl fmt::Display for PaletteError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Empty => f.write_str("palette must contain at least one color stop"),
+            Self::TooMany { found } => write!(
+                f,
+                "palette has {found} color stops; the limit is {MAX_STOPS}"
+            ),
         }
     }
 }
@@ -26,15 +37,22 @@ impl fmt::Display for PaletteError {
 impl std::error::Error for PaletteError {}
 
 impl Palette {
-    /// A palette from RGB stops; fails if there are none.
+    /// A palette from RGB stops.
+    ///
+    /// # Errors
+    ///
+    /// [`PaletteError`] if there are no stops or more than [`MAX_STOPS`].
     pub fn new(stops: Vec<(i64, i64, i64)>) -> Result<Self, PaletteError> {
         if stops.is_empty() {
             return Err(PaletteError::Empty);
         }
+        if stops.len() > MAX_STOPS {
+            return Err(PaletteError::TooMany { found: stops.len() });
+        }
         Ok(Self { stops })
     }
 
-    /// Number of stops (at least one).
+    /// Number of stops (from one to [`MAX_STOPS`]).
     #[must_use]
     pub fn stop_count(&self) -> usize {
         self.stops.len()
@@ -95,5 +113,18 @@ mod tests {
         assert_eq!(palette.color(-1.0), [13, 19, 49]);
         assert_eq!(palette.color(f64::NAN), [61, 90, 153]);
         assert_eq!(palette.color(0.3), [21, 32, 76]);
+    }
+
+    #[test]
+    fn the_stop_count_is_bounded() {
+        let new = |count| Palette::new(vec![(0, 0, 0); count]);
+        assert_eq!(new(0).err(), Some(PaletteError::Empty));
+        assert_eq!(new(MAX_STOPS).unwrap().stop_count(), MAX_STOPS);
+        let err = new(MAX_STOPS + 1).err().expect("too many stops");
+        assert_eq!(err, PaletteError::TooMany { found: 257 });
+        assert_eq!(
+            err.to_string(),
+            "palette has 257 color stops; the limit is 256"
+        );
     }
 }

@@ -26,7 +26,7 @@ Generate images and seamless animations from mathematical patterns, noise fields
 
 ### Prebuilt binaries
 
-Packages for Linux (x86_64, aarch64) and Windows (x86_64) are on the [Releases](https://github.com/juusolatva/simulacra/releases) page, with a `SHA256SUMS` file. Unpack one and put `simulacra` (`simulacra.exe` on Windows) somewhere on `PATH`. The Linux packages need glibc 2.34 or newer (Ubuntu 22.04, Debian 12, RHEL 9 and later); on an older or musl-based system, build from source as below. To check that a download was built by this repository's release workflow, run `gh attestation verify FILE --repo juusolatva/simulacra`. macOS is not a target.
+Packages for Linux (x86_64, aarch64) and Windows (x86_64) are on the [Releases](https://github.com/juusolatva/simulacra/releases) page, each with a `.sha256` file (check it with `sha256sum -c FILE.sha256`). Unpack one and put `simulacra` (`simulacra.exe` on Windows) somewhere on `PATH`. The Linux packages need glibc 2.34 or newer (Ubuntu 22.04, Debian 12, RHEL 9 and later); on an older or musl-based system, build from source as below. To check that a download was built by this repository's release workflow, run `gh attestation verify FILE --repo juusolatva/simulacra`. macOS is not a target.
 
 ### With Cargo
 
@@ -72,7 +72,7 @@ See all options with `simulacra --help`, and the names with `simulacra --list-st
 | `--seed` | `1` | Integer controlling seeded randomness and noise: a 64-bit signed integer, negative values included. |
 | `--random-seed` | off | Pick a random seed instead and print it in the output line, so the image can be reproduced with `--seed`. Cannot be combined with `--seed`. |
 | `--palette` | `deep` | One of the 24 palette names listed below. |
-| `--palette-stops` | — | A custom palette instead of a named one: two or more comma-separated hex colors from dark to light, such as `0c061c,5814a8,ff8800`. Colors are `rrggbb` or `rgb`, with an optional `#`. Quote the value if it contains `#`, which a shell treats as a comment otherwise. Cannot be combined with `--palette`. |
+| `--palette-stops` | — | A custom palette instead of a named one: 2 to 256 comma-separated hex colors from dark to light, such as `0c061c,5814a8,ff8800`. Colors are `rrggbb` or `rgb`, with an optional `#`. Quote the value if it contains `#`, which a shell treats as a comment otherwise. Cannot be combined with `--palette`. |
 | `--width` | `256` | Output width in pixels; must be a positive integer. |
 | `--height` | `256` | Output height in pixels; must be a positive integer. |
 | `--out` | `art.png` | Destination path. Its parent directory must already exist. |
