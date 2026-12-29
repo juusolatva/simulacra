@@ -17,9 +17,10 @@ jobs:
   analyze:
     name: Test with coverage and analyze
     runs-on: ubuntu-latest
-    # Secrets are not available to pull requests from forks, so the scan only runs
-    # for pushes and for pull requests from this repository (including Dependabot's).
-    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
+    # Secrets are not available to pull requests from forks. Dependabot's don't get
+    # the token on purpose: this job builds and runs the crates they update, before
+    # review. tests.yml still tests both.
+    if: ${{ github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]') }}
     permissions:
       contents: read # Check out the code
       pull-requests: read # Let the scanner find the pull request it decorates
