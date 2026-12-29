@@ -108,7 +108,7 @@ hyperfine --warmup 1 "$B --style ink --width 1920 --height 1080 --out /tmp/ink.p
 
 After the release workflow drafts a release (see "Releasing" in [`AGENTS.md`](AGENTS.md)), check the downloads before publishing. The packages hold `simulacra` (or `simulacra.exe`), `LICENSE` and `README.md` with no enclosing directory, so unpack them into a directory of their own, never into the checkout.
 
-1. Download the packages and `SHA256SUMS` from the draft into an empty directory; run `sha256sum -c SHA256SUMS` and `gh attestation verify FILE --repo juusolatva/simulacra` for each package.
+1. Download the packages and their `.sha256` files from the draft into an empty directory; run `sha256sum -c *.sha256` and `gh attestation verify FILE --repo juusolatva/simulacra` for each package.
 2. **Linux:** unpack a package and run the golden check on it in a clean image (CI's verify job does the same with a pinned `debian:trixie-slim`), from the checkout of the tagged commit:
 
    ```bash
