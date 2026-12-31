@@ -81,12 +81,14 @@ Releases are drafted by `release-binaries.yml` from a `vX.Y.Z` tag; nothing is p
 
 The CodeScene MCP is connected to the CodeScene Cloud project `simulacra` (ID 88710). After changing code, run `code_health_review` on the changed files; if Code Health drops, fix the findings and confirm with `code_health_score`. Before committing, run `pre_commit_code_health_safeguard` and commit only when its quality gate passes. The exception is a pure move (code moved between files without changes): the gate reports the moved findings as introduced in the new file and fixed in the old one. Commit when they are the same findings, and say so in the PR. Exact arithmetic comes first: a finding that could only be fixed by changing a shader's or builder's operations stays, and so do Primitive Obsession findings in numeric and byte-level code.
 
-## SonarQube and CodeQL triage notes
+## SonarQube, CodeQL and Codacy triage notes
 
-Project key: `juusolatva_abstract-art` (the project's former name).
+SonarQube project key: `juusolatva_abstract-art` (the project's former name).
 
 - **Atomic-write mode (`cli/src/output.rs`, 0o666):** if a scanner flags the permissive mode, it is a false positive. 0o666 is the mode an ordinary file creation passes; the kernel removes the umask bits, so the file gets the permissions of any new file (0o644 under the usual umask 0o022), which `new_files_get_the_umask_default_mode` checks. A fixed stricter mode would override a user's umask, and reading the umask means changing it process-wide. Dismiss as a false positive.
 - **rust:S6164 (approximate constant, e.g. `1.414` read as `SQRT_2`) in `ATTRACTOR_TABLE`:** false positive. The table entries are parameter values that must stay exactly as they are; a library constant would change the figure.
+- **Codacy "SonarQube Docs API Key detected" (`.github/workflows/sonarqube.yml`):** false positive. The hex string is the pinned commit SHA of `sonarqube-scan-action`; the token comes from `secrets.SONAR_TOKEN`. It may be raised again when the pin is updated: check that the flagged string is still only the SHA, then ignore it.
+- **Codacy "Referenced file "TESTING.md" not found in workspace" (`AGENTS.md`):** false positive as long as `TESTING.md` is at the repository root, where the relative links point.
 - **Re-raised findings:** moving or renaming code makes SonarQube report the same finding again at the new location. Triage it the same way, noting in the comment that the code moved.
 - **Workflow with PRs:** SonarQube Cloud (CI analysis) runs on every PR. The other review tools (bots and GitHub apps) change over time, so check which ones reported on the PR rather than expecting a fixed set. Fix valid findings and answer each one, naming the commit or explaining why nothing changed: on its review thread, or in a PR comment for a tool that posts all its findings in one comment. The user resolves threads. Check claims about library APIs against current documentation before changing code; review bots can describe older versions.
 
